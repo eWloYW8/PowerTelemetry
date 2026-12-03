@@ -15,7 +15,6 @@ import {
 } from "../../components/ui/dense-table";
 import type { ChartLineDef, RawHistorySample } from "../../types";
 import { deltaRate } from "../../utils/rates";
-import { nsToTimeLabel } from "../../utils/time";
 import { formatBytes, formatPercent } from "../../utils/units";
 import { linePalette, moduleMeta, numField, sampledAtNs, strField } from "../shared/data";
 import { Section } from "../shared/section";
@@ -91,7 +90,6 @@ export function StorageModuleView({ latestRaw, registration, historyByCategory }
 
       const row: Record<string, number | string> = {
         tsNs: cur.atNs.toString(),
-        time: nsToTimeLabel(cur.atNs),
       };
 
       for (const c of curDisks) {

@@ -57,16 +57,6 @@ export function nsToMsNumber(ns: bigint): number {
   return Number(ns / 1_000_000n);
 }
 
-export function nsToTimeLabel(ns: bigint): string {
-  if (ns <= 0n) return "";
-  const date = new Date(nsToMsNumber(ns));
-  const hh = String(date.getHours()).padStart(2, "0");
-  const mm = String(date.getMinutes()).padStart(2, "0");
-  const ss = String(date.getSeconds()).padStart(2, "0");
-  const milli = String(Number((ns / 1_000_000n) % 1000n)).padStart(3, "0");
-  return `${hh}:${mm}:${ss}.${milli}`;
-}
-
 export function nsToPreciseLabel(ns: bigint): string {
   if (ns <= 0n) return "";
   const date = new Date(nsToMsNumber(ns));

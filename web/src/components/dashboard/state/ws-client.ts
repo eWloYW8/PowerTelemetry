@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { telemetry as telemetryProto } from "@/lib/proto/telemetry";
 
@@ -13,7 +13,7 @@ import {
   normalizeHistoryLimitSettings,
   pushHistoryBatchWithTotal,
   type HistoryLimitSettings,
-  type HistoryMap,
+  type PushHistoryBatchResult,
 } from "./metric-history";
 import { markStaleNodes } from "./node-store";
 import {
@@ -107,7 +107,7 @@ function mergeNodeState(
 export function useTelemetryWS() {
   const [wsConnected, setWsConnected] = useState(false);
   const [nodes, setNodes] = useState<NodeRuntime[]>([]);
-  const [history, setHistory] = useState<HistoryMap>({});
+  const [historyState, setHistoryState] = useState<PushHistoryBatchResult>({ history: {}, totalPoints: 0 });
   const [historyLimits, setHistoryLimitsState] = useState<HistoryLimitSettings>(
     normalizeHistoryLimitSettings(defaultHistoryLimits),
   );
@@ -122,7 +122,6 @@ export function useTelemetryWS() {
   const handleDecodedEventRef = useRef<(event: WorkerDecodedEvent) => void>(() => {});
   const pendingCommandsRef = useRef<Map<string, PendingCommand>>(new Map());
   const historyLimitsRef = useRef(historyLimits);
-  const totalHistoryPointsRef = useRef(0);
   const minSampleIntervalMsRef = useRef(minSampleIntervalMs);
   const processMinSampleIntervalMsRef = useRef(processMinSampleIntervalMs);
   const fallbackLastAcceptedPointByStreamRef = useRef<Map<string, bigint>>(new Map());
@@ -206,13 +205,13 @@ export function useTelemetryWS() {
     }
   }, [processMinSampleIntervalMs]);
 
-  const resolvePendingCommand = (commandID: string, result: CommandDispatchResult) => {
+  const resolvePendingCommand = useCallback((commandID: string, result: CommandDispatchResult) => {
     const pending = pendingCommandsRef.current.get(commandID);
     if (!pending) return;
     window.clearTimeout(pending.timeoutID);
     pendingCommandsRef.current.delete(commandID);
     pending.resolve(result);
-  };
+  }, []);
 
   const failAllPendingCommands = (reason: string) => {
     const entries = Array.from(pendingCommandsRef.current.entries());
@@ -245,24 +244,11 @@ export function useTelemetryWS() {
     }
 
     if (metricEvents.length > 0) {
-      setHistory((prev) => {
-        const result = pushHistoryBatchWithTotal(
-          prev,
-          metricEvents.map((event) => ({
-            nodeId: event.nodeId,
-            category: event.category,
-            sample: {
-              atNs: event.atNs,
-              sample: event.sample,
-            },
-          })),
-          undefined,
-          historyLimitsRef.current,
-          totalHistoryPointsRef.current,
-        );
-        totalHistoryPointsRef.current = result.totalPoints;
-        return result.history;
-      });
+      const updates = metricEvents.map(({ nodeId, category, atNs, sample }) => ({
+        nodeId, category, sample: { atNs, sample },
+      }));
+      const limits = historyLimitsRef.current;
+      setHistoryState((prev) => pushHistoryBatchWithTotal(prev.history, updates, undefined, limits, prev.totalPoints));
     }
 
     if (nodeEvents.length > 0 || metricEvents.length > 0) {
@@ -420,7 +406,7 @@ export function useTelemetryWS() {
     };
   }, []);
 
-  const sendCommand = async (
+  const sendCommand = useCallback(async (
     nodeId: string,
     commandType: string,
     payload: Record<string, unknown>,
@@ -473,22 +459,21 @@ export function useTelemetryWS() {
         });
       }
     });
-  };
+  }, [resolvePendingCommand]);
 
   return {
     wsConnected,
     nodes,
-    history,
+    history: historyState.history,
     historyLimits,
     minSampleIntervalMs,
     processMinSampleIntervalMs,
     setHistoryLimits: (nextLimits: Partial<HistoryLimitSettings>) => {
       const normalized = normalizeHistoryLimitSettings(nextLimits);
       setHistoryLimitsState(normalized);
-      setHistory((prev) => {
-        const next = applyHistoryLimits(prev, normalized);
-        totalHistoryPointsRef.current = countHistoryPoints(next);
-        return next;
+      setHistoryState((prev) => {
+        const history = applyHistoryLimits(prev.history, normalized);
+        return { history, totalPoints: countHistoryPoints(history) };
       });
     },
     setMinSampleIntervalMs: (value: number) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, Cpu, Gauge, HardDrive, MemoryStick, Network } from "lucide-react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -18,7 +18,7 @@ import { ProcessModuleView } from "./modules/process/module";
 import { SettingsModuleView } from "./modules/settings/module";
 import { StorageModuleView } from "./modules/storage/module";
 import { useTelemetryWS } from "./state/ws-client";
-import type { TabKey } from "./types";
+import type { NodeRuntime, RawHistorySample, TabKey } from "./types";
 
 const powerViewID = "__power__";
 const nodesViewID = "__nodes__";
@@ -40,9 +40,6 @@ export function DashboardShell() {
 
   const [selectedNodeId, setSelectedNodeId] = useState("");
   const [activeTab, setActiveTab] = useState<TabKey>("memory");
-
-  const [cmdPending, setCmdPending] = useState(false);
-  const [cmdMsg, setCmdMsg] = useState("");
 
   useEffect(() => {
     if (nodes.length === 0) {
@@ -78,9 +75,87 @@ export function DashboardShell() {
     [nodes, selectedNodeId, settingsSelected, powerSelected, nodesSelected],
   );
 
-  const registration = (selectedNode?.registration ?? null) as Record<string, any> | null;
-  const latestRaw = selectedNode?.latestRaw ?? {};
-  const historyByCategory = history[selectedNodeId] ?? {};
+  const selectPower = useCallback(() => setSelectedNodeId(powerViewID), []);
+  const selectNodes = useCallback(() => setSelectedNodeId(nodesViewID), []);
+  const selectSettings = useCallback(() => setSelectedNodeId(settingsViewID), []);
+
+  return (
+    <div className="telemetry-page">
+      <div className="mx-auto flex w-full max-w-[2000px] flex-col gap-3 p-3 lg:h-screen lg:flex-row lg:overflow-hidden">
+        <NodeSidebar
+          wsConnected={wsConnected}
+          nodes={nodes}
+          selectedNodeId={selectedNodeId}
+          onSelectNode={setSelectedNodeId}
+          powerSelected={powerSelected}
+          onSelectPower={selectPower}
+          nodesSelected={nodesSelected}
+          onSelectNodes={selectNodes}
+          settingsSelected={settingsSelected}
+          onSelectSettings={selectSettings}
+        />
+
+        <main
+          className={
+            powerSelected
+              ? "min-w-0 flex-1 lg:min-h-0 lg:overflow-hidden"
+              : "min-w-0 flex-1 space-y-3 lg:min-h-0 lg:overflow-auto"
+          }
+        >
+          {powerSelected ? (
+            <div className="lg:h-full lg:min-h-0">
+              <PowerModuleView nodes={nodes} history={history} sendCommand={sendCommandWS} />
+            </div>
+          ) : nodesSelected ? (
+            <NodesModuleView nodes={nodes} history={history} sendCommand={sendCommandWS} />
+          ) : settingsSelected ? (
+            <SettingsModuleView
+              historyLimits={historyLimits}
+              minSampleIntervalMs={minSampleIntervalMs}
+              processMinSampleIntervalMs={processMinSampleIntervalMs}
+              onSaveHistoryLimits={setHistoryLimits}
+              onSaveMinSampleIntervalMs={setMinSampleIntervalMs}
+              onSaveProcessMinSampleIntervalMs={setProcessMinSampleIntervalMs}
+            />
+          ) : !selectedNode ? (
+            <div className="telemetry-empty p-6 text-sm">Select a node from the panel.</div>
+          ) : (
+            <NodeTabs
+              node={selectedNode}
+              historyByCategory={history[selectedNodeId] ?? emptyHistory}
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              sendCommandWS={sendCommandWS}
+            />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+type NodeTabsProps = {
+  node: NodeRuntime;
+  historyByCategory: Record<string, RawHistorySample[]>;
+  activeTab: TabKey;
+  setActiveTab: (tab: TabKey) => void;
+  sendCommandWS: ReturnType<typeof useTelemetryWS>["sendCommand"];
+};
+
+const emptyHistory: Record<string, RawHistorySample[]> = {};
+
+function tabCategories(tab: TabKey) {
+  if (tab.startsWith("cpu:")) return ["cpu_ultra_fast", "cpu_medium"];
+  if (tab.startsWith("gpu:amd:")) return ["amdgpu_fast"];
+  if (tab.startsWith("gpu:nvidia:")) return ["gpu_fast"];
+  return [tab];
+}
+
+const NodeTabs = memo(function NodeTabs({ node, historyByCategory, activeTab, setActiveTab, sendCommandWS }: NodeTabsProps) {
+  const { nodeId: selectedNodeId, latestRaw } = node;
+  const registration = node.registration ?? null;
+  const [cmdPending, setCmdPending] = useState(false);
+  const [cmdMsg, setCmdMsg] = useState("");
 
   const cpuPackageIds = useMemo(() => cpuPackageIDsFromRegistration(registration), [registration]);
 
@@ -139,189 +214,151 @@ export function DashboardShell() {
   };
 
   return (
-    <div className="telemetry-page">
-      <div className="mx-auto flex w-full max-w-[2000px] flex-col gap-3 p-3 lg:h-screen lg:flex-row lg:overflow-hidden">
-        <NodeSidebar
-          wsConnected={wsConnected}
-          nodes={nodes}
-          selectedNodeId={selectedNodeId}
-          onSelectNode={setSelectedNodeId}
-          powerSelected={powerSelected}
-          onSelectPower={() => setSelectedNodeId(powerViewID)}
-          nodesSelected={nodesSelected}
-          onSelectNodes={() => setSelectedNodeId(nodesViewID)}
-          settingsSelected={settingsSelected}
-          onSelectSettings={() => setSelectedNodeId(settingsViewID)}
-        />
-
-        <main
-          className={
-            powerSelected
-              ? "min-w-0 flex-1 lg:min-h-0 lg:overflow-hidden"
-              : "min-w-0 flex-1 space-y-3 lg:min-h-0 lg:overflow-auto"
-          }
-        >
-          {powerSelected ? (
-            <div className="lg:h-full lg:min-h-0">
-              <PowerModuleView nodes={nodes} history={history} sendCommand={sendCommandWS} />
-            </div>
-          ) : nodesSelected ? (
-            <NodesModuleView nodes={nodes} history={history} sendCommand={sendCommandWS} />
-          ) : settingsSelected ? (
-            <SettingsModuleView
-              historyLimits={historyLimits}
-              minSampleIntervalMs={minSampleIntervalMs}
-              processMinSampleIntervalMs={processMinSampleIntervalMs}
-              onSaveHistoryLimits={setHistoryLimits}
-              onSaveMinSampleIntervalMs={setMinSampleIntervalMs}
-              onSaveProcessMinSampleIntervalMs={setProcessMinSampleIntervalMs}
-            />
-          ) : !selectedNode ? (
-            <div className="telemetry-empty p-6 text-sm">Select a node from the panel.</div>
-          ) : (
-            <Tabs value={activeTab} onValueChange={onChangeTopTab} className="space-y-3">
-                <div className="sticky top-0 z-30">
-                  <div className="telemetry-toolbar p-1">
-                    <div className="overflow-x-auto overflow-y-hidden">
-                      <TabsList variant="line" className="w-max min-w-full gap-1 bg-transparent p-0">
-                        {cpuPackageIds.map((pkg) => (
-                          <TabsTrigger
-                            key={`top-cpu-${pkg}`}
-                            value={`cpu:${pkg}`}
-                            className={topTabTriggerClass}
-                          >
-                            <Cpu className="h-4 w-4" /> CPU {pkg}
-                          </TabsTrigger>
-                        ))}
-                        {gpuEntries.map((entry, seq) => (
-                          <TabsTrigger
-                            key={`top-${entry.tabValue}`}
-                            value={entry.tabValue}
-                            className={topTabTriggerClass}
-                          >
-                            <Gauge className="h-4 w-4" /> GPU {seq}
-                          </TabsTrigger>
-                        ))}
-                        <TabsTrigger
-                          value="memory"
-                          className={topTabTriggerClass}
-                        >
-                          <MemoryStick className="h-4 w-4" /> Memory
-                        </TabsTrigger>
-                        <TabsTrigger
-                          value="storage"
-                          className={topTabTriggerClass}
-                        >
-                          <HardDrive className="h-4 w-4" /> Storage
-                        </TabsTrigger>
-                        <TabsTrigger
-                          value="network"
-                          className={topTabTriggerClass}
-                        >
-                          <Network className="h-4 w-4" /> Network
-                        </TabsTrigger>
-                        <TabsTrigger
-                          value="infiniband"
-                          className={topTabTriggerClass}
-                        >
-                          <Network className="h-4 w-4" /> InfiniBand
-                        </TabsTrigger>
-                        <TabsTrigger
-                          value="process"
-                          className={topTabTriggerClass}
-                        >
-                          <Activity className="h-4 w-4" /> Process
-                        </TabsTrigger>
-                      </TabsList>
-                    </div>
-                  </div>
-                </div>
-
-                {cpuPackageIds.map((pkg) => (
-                  <TabsContent key={`cpu-content-${pkg}`} value={`cpu:${pkg}`} className="space-y-3">
-                    <CPUModuleView
-                      nodeId={selectedNode.nodeId}
-                      packageId={pkg}
-                      registration={registration}
-                      latestRaw={latestRaw}
-                      historyByCategory={historyByCategory}
-                      cmdPending={cmdPending}
-                      cmdMsg={cmdMsg}
-                      sendCommand={sendCommand}
-                    />
-                  </TabsContent>
-                ))}
-
-                {gpuEntries.map((entry, seq) => (
-                  <TabsContent
-                    key={`content-${entry.tabValue}`}
-                    value={entry.tabValue}
-                    className="space-y-3"
-                  >
-                    {entry.vendor === "nvidia" ? (
-                      <GPUModuleView
-                        nodeId={selectedNode.nodeId}
-                        gpuIndex={entry.index}
-                        displayIndex={seq}
-                        registration={registration}
-                        latestRaw={latestRaw}
-                        historyByCategory={historyByCategory}
-                        cmdPending={cmdPending}
-                        cmdMsg={cmdMsg}
-                        sendCommand={sendCommand}
-                      />
-                    ) : (
-                      <AMDGPUModuleView
-                        nodeId={selectedNode.nodeId}
-                        gpuIndex={entry.index}
-                        displayIndex={seq}
-                        registration={registration}
-                        latestRaw={latestRaw}
-                        historyByCategory={historyByCategory}
-                        cmdPending={cmdPending}
-                        cmdMsg={cmdMsg}
-                        sendCommand={sendCommand}
-                      />
-                    )}
-                  </TabsContent>
-                ))}
-
-                <TabsContent value="memory" className="space-y-3">
-                  <MemoryModuleView
-                    registration={registration}
-                    latestRaw={latestRaw}
-                    historyByCategory={historyByCategory}
-                  />
-                </TabsContent>
-
-                <TabsContent value="storage" className="space-y-3">
-                  <StorageModuleView
-                    latestRaw={latestRaw}
-                    registration={registration}
-                    historyByCategory={historyByCategory}
-                  />
-                </TabsContent>
-
-                <TabsContent value="network" className="space-y-3">
-                  <NetworkModuleView latestRaw={latestRaw} historyByCategory={historyByCategory} />
-                </TabsContent>
-
-                <TabsContent value="infiniband" className="space-y-3">
-                  <InfiniBandModuleView latestRaw={latestRaw} historyByCategory={historyByCategory} />
-                </TabsContent>
-
-                <TabsContent value="process" className="space-y-3">
-                  <ProcessModuleView
-                    latestRaw={latestRaw}
-                    cmdPending={cmdPending}
-                    sendCommand={sendCommand}
-                    cmdMsg={cmdMsg}
-                  />
-                </TabsContent>
-              </Tabs>
-          )}
-        </main>
+    <Tabs value={activeTab} onValueChange={onChangeTopTab} className="space-y-3">
+      <div className="sticky top-0 z-30">
+        <div className="telemetry-toolbar p-1">
+          <div className="overflow-x-auto overflow-y-hidden">
+            <TabsList variant="line" className="w-max min-w-full gap-1 bg-transparent p-0">
+              {cpuPackageIds.map((pkg) => (
+                <TabsTrigger
+                  key={`top-cpu-${pkg}`}
+                  value={`cpu:${pkg}`}
+                  className={topTabTriggerClass}
+                >
+                  <Cpu className="h-4 w-4" /> CPU {pkg}
+                </TabsTrigger>
+              ))}
+              {gpuEntries.map((entry, seq) => (
+                <TabsTrigger
+                  key={`top-${entry.tabValue}`}
+                  value={entry.tabValue}
+                  className={topTabTriggerClass}
+                >
+                  <Gauge className="h-4 w-4" /> GPU {seq}
+                </TabsTrigger>
+              ))}
+              <TabsTrigger
+                value="memory"
+                className={topTabTriggerClass}
+              >
+                <MemoryStick className="h-4 w-4" /> Memory
+              </TabsTrigger>
+              <TabsTrigger
+                value="storage"
+                className={topTabTriggerClass}
+              >
+                <HardDrive className="h-4 w-4" /> Storage
+              </TabsTrigger>
+              <TabsTrigger
+                value="network"
+                className={topTabTriggerClass}
+              >
+                <Network className="h-4 w-4" /> Network
+              </TabsTrigger>
+              <TabsTrigger
+                value="infiniband"
+                className={topTabTriggerClass}
+              >
+                <Network className="h-4 w-4" /> InfiniBand
+              </TabsTrigger>
+              <TabsTrigger
+                value="process"
+                className={topTabTriggerClass}
+              >
+                <Activity className="h-4 w-4" /> Process
+              </TabsTrigger>
+            </TabsList>
+          </div>
+        </div>
       </div>
-    </div>
+
+      {cpuPackageIds.map((pkg) => (
+        <TabsContent key={`cpu-content-${pkg}`} value={`cpu:${pkg}`} className="space-y-3">
+          <CPUModuleView
+            nodeId={selectedNodeId}
+            packageId={pkg}
+            registration={registration}
+            latestRaw={latestRaw}
+            historyByCategory={historyByCategory}
+            cmdPending={cmdPending}
+            cmdMsg={cmdMsg}
+            sendCommand={sendCommand}
+          />
+        </TabsContent>
+      ))}
+
+      {gpuEntries.map((entry, seq) => (
+        <TabsContent
+          key={`content-${entry.tabValue}`}
+          value={entry.tabValue}
+          className="space-y-3"
+        >
+          {entry.vendor === "nvidia" ? (
+            <GPUModuleView
+              nodeId={selectedNodeId}
+              gpuIndex={entry.index}
+              displayIndex={seq}
+              registration={registration}
+              latestRaw={latestRaw}
+              historyByCategory={historyByCategory}
+              cmdPending={cmdPending}
+              cmdMsg={cmdMsg}
+              sendCommand={sendCommand}
+            />
+          ) : (
+            <AMDGPUModuleView
+              nodeId={selectedNodeId}
+              gpuIndex={entry.index}
+              displayIndex={seq}
+              registration={registration}
+              latestRaw={latestRaw}
+              historyByCategory={historyByCategory}
+              cmdPending={cmdPending}
+              cmdMsg={cmdMsg}
+              sendCommand={sendCommand}
+            />
+          )}
+        </TabsContent>
+      ))}
+
+      <TabsContent value="memory" className="space-y-3">
+        <MemoryModuleView
+          registration={registration}
+          latestRaw={latestRaw}
+          historyByCategory={historyByCategory}
+        />
+      </TabsContent>
+
+      <TabsContent value="storage" className="space-y-3">
+        <StorageModuleView
+          latestRaw={latestRaw}
+          registration={registration}
+          historyByCategory={historyByCategory}
+        />
+      </TabsContent>
+
+      <TabsContent value="network" className="space-y-3">
+        <NetworkModuleView latestRaw={latestRaw} historyByCategory={historyByCategory} />
+      </TabsContent>
+
+      <TabsContent value="infiniband" className="space-y-3">
+        <InfiniBandModuleView latestRaw={latestRaw} historyByCategory={historyByCategory} />
+      </TabsContent>
+
+      <TabsContent value="process" className="space-y-3">
+        <ProcessModuleView
+          latestRaw={latestRaw}
+          cmdPending={cmdPending}
+          sendCommand={sendCommand}
+          cmdMsg={cmdMsg}
+        />
+      </TabsContent>
+    </Tabs>
   );
-}
+}, (prev, next) => {
+  if (prev.node.nodeId !== next.node.nodeId || prev.node.registration !== next.node.registration ||
+      prev.activeTab !== next.activeTab || prev.setActiveTab !== next.setActiveTab || prev.sendCommandWS !== next.sendCommandWS) return false;
+  return tabCategories(next.activeTab).every((category) =>
+    prev.node.latestRaw[category] === next.node.latestRaw[category] &&
+    (category === "process" || prev.historyByCategory[category] === next.historyByCategory[category]));
+});

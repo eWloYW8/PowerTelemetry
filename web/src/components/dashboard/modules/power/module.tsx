@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 
@@ -8,7 +8,6 @@ import { MetricChart } from "../../components/charts/metric-chart";
 import { RichControlSlider } from "../../components/ui/rich-control-slider";
 import type { ChartLineDef, NodeRuntime } from "../../types";
 import { deltaRate, maxOr } from "../../utils/rates";
-import { nsToTimeLabel } from "../../utils/time";
 import { clamp, formatKHz, formatNumber, formatPowerMicroW, formatPowerMilliW } from "../../utils/units";
 import type { HistoryMap } from "../../state/metric-history";
 import { amdgpuIndexesFromRegistration } from "../amdgpu/module";
@@ -90,23 +89,16 @@ function colorForIndex(index: number): string {
   return `hsl(${hue} 70% 42%)`;
 }
 
-function toRows(rowsByTs: Map<string, Record<string, number | string>>): Array<Record<string, number | string>> {
-  return Array.from(rowsByTs.values()).sort((a, b) => {
-    const ta = BigInt(String(a.tsNs ?? "0"));
-    const tb = BigInt(String(b.tsNs ?? "0"));
-    return ta === tb ? 0 : ta < tb ? -1 : 1;
-  });
+function toRows(rowsByTs: Map<bigint, Record<string, number | string>>): Array<Record<string, number | string>> {
+  return Array.from(rowsByTs.keys()).sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
+    .map((ts) => rowsByTs.get(ts)!);
 }
 
-function ensureRow(rowsByTs: Map<string, Record<string, number | string>>, atNs: bigint): Record<string, number | string> {
-  const key = atNs.toString();
-  const found = rowsByTs.get(key);
+function ensureRow(rowsByTs: Map<bigint, Record<string, number | string>>, atNs: bigint): Record<string, number | string> {
+  const found = rowsByTs.get(atNs);
   if (found) return found;
-  const row: Record<string, number | string> = {
-    tsNs: key,
-    time: nsToTimeLabel(atNs),
-  };
-  rowsByTs.set(key, row);
+  const row: Record<string, number | string> = { tsNs: atNs.toString() };
+  rowsByTs.set(atNs, row);
   return row;
 }
 
@@ -156,7 +148,7 @@ export function nodeDeviceName(node: NodeRuntime): string {
 }
 
 function buildCPUFrequencySeries(nodes: NodeRuntime[], history: HistoryMap): ChartBuildResult {
-  const rowsByTs = new Map<string, Record<string, number | string>>();
+  const rowsByTs = new Map<bigint, Record<string, number | string>>();
   const lines: ChartLineDef[] = [];
   let maxY = 1;
 
@@ -198,7 +190,7 @@ function buildCPUFrequencySeries(nodes: NodeRuntime[], history: HistoryMap): Cha
 }
 
 function buildCPUUncoreFrequencySeries(nodes: NodeRuntime[], history: HistoryMap): ChartBuildResult {
-  const rowsByTs = new Map<string, Record<string, number | string>>();
+  const rowsByTs = new Map<bigint, Record<string, number | string>>();
   const lines: ChartLineDef[] = [];
   let maxY = 1;
 
@@ -233,7 +225,7 @@ function buildCPUUncoreFrequencySeries(nodes: NodeRuntime[], history: HistoryMap
 }
 
 function buildGPUFrequencySeries(nodes: NodeRuntime[], history: HistoryMap): ChartBuildResult {
-  const rowsByTs = new Map<string, Record<string, number | string>>();
+  const rowsByTs = new Map<bigint, Record<string, number | string>>();
   const lines: ChartLineDef[] = [];
   let maxY = 1;
 
@@ -276,7 +268,7 @@ function buildGPUFrequencySeries(nodes: NodeRuntime[], history: HistoryMap): Cha
 }
 
 function buildCPUPowerSeries(nodes: NodeRuntime[], history: HistoryMap): ChartBuildResult {
-  const rowsByTs = new Map<string, Record<string, number | string>>();
+  const rowsByTs = new Map<bigint, Record<string, number | string>>();
   const lines: ChartLineDef[] = [];
   let maxY = 1;
 
@@ -320,7 +312,7 @@ function buildCPUPowerSeries(nodes: NodeRuntime[], history: HistoryMap): ChartBu
 }
 
 function buildCPUDramPowerSeries(nodes: NodeRuntime[], history: HistoryMap): ChartBuildResult {
-  const rowsByTs = new Map<string, Record<string, number | string>>();
+  const rowsByTs = new Map<bigint, Record<string, number | string>>();
   const lines: ChartLineDef[] = [];
   let maxY = 1;
 
@@ -364,7 +356,7 @@ function buildCPUDramPowerSeries(nodes: NodeRuntime[], history: HistoryMap): Cha
 }
 
 function buildGPUPowerSeries(nodes: NodeRuntime[], history: HistoryMap): ChartBuildResult {
-  const rowsByTs = new Map<string, Record<string, number | string>>();
+  const rowsByTs = new Map<bigint, Record<string, number | string>>();
   const lines: ChartLineDef[] = [];
   let maxY = 1;
 
@@ -475,11 +467,11 @@ function packageRealtimePowerBreakdownMicroW(
   return { packageMicroW: packageRate, dramMicroW: dramRate, hasDram };
 }
 
-function latestCpuPowerUsageByPackage(samples: Array<{ atNs: bigint; sample: Record<string, any> }>): Map<number, { packageMicroW: number; dramMicroW: number; hasDram: boolean }> {
+function latestCpuPowerUsageByPackage(samples: Array<{ atNs: bigint; sample: Record<string, any> }>, packages: Set<number>): Map<number, { packageMicroW: number; dramMicroW: number; hasDram: boolean }> {
   const result = new Map<number, { packageMicroW: number; dramMicroW: number; hasDram: boolean }>();
   if (samples.length < 2) return result;
 
-  for (let i = samples.length - 1; i >= 1; i -= 1) {
+  for (let i = samples.length - 1; i >= 1 && result.size < packages.size; i -= 1) {
     const cur = samples[i];
     const prev = samples[i - 1];
     const curSample = {
@@ -494,7 +486,7 @@ function latestCpuPowerUsageByPackage(samples: Array<{ atNs: bigint; sample: Rec
 
     for (const item of curRapl) {
       const packageId = numField(item, "packageId", "package_id");
-      if (packageId < 0 || result.has(packageId)) continue;
+      if (!packages.has(packageId) || result.has(packageId)) continue;
       const value = packageRealtimePowerBreakdownMicroW(prevSample, curSample, packageId);
       if (value.packageMicroW > 0 || value.dramMicroW > 0 || value.hasDram) {
         result.set(packageId, value);
@@ -527,7 +519,7 @@ export function collectCPUControlDevices(nodes: NodeRuntime[], history: HistoryM
     const cpuUltraRaw =
       node.latestRaw.cpu_ultra_fast?.cpuUltraMetrics ?? node.latestRaw.cpu_ultra_fast?.cpu_ultra_metrics ?? null;
     const cpuUltraHistory = history[node.nodeId]?.cpu_ultra_fast ?? [];
-    const powerUsageByPackage = latestCpuPowerUsageByPackage(cpuUltraHistory);
+    const powerUsageByPackage = latestCpuPowerUsageByPackage(cpuUltraHistory, packageIDSet);
 
     const cpuCores = (cpuMediumRaw?.cores ?? []) as Array<Record<string, any>>;
     const cpuUncore = (cpuUltraRaw?.uncore ?? []) as Array<Record<string, any>>;
@@ -811,7 +803,7 @@ function useScopeSelection(options: SelectionOption[]) {
 
   useEffect(() => {
     const valid = new Set(options.map((option) => option.id));
-    setSelectedIds((prev) => prev.filter((id) => valid.has(id)));
+    setSelectedIds((prev) => prev.every((id) => valid.has(id)) ? prev : prev.filter((id) => valid.has(id)));
   }, [options]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
@@ -1759,25 +1751,69 @@ function ControlGroup({
   );
 }
 
+const overviewCharts = [
+  { id: "cpu-frequency", title: "CPU Core Frequency", unit: "MHz", categories: ["cpu_medium"], build: buildCPUFrequencySeries },
+  { id: "cpu-uncore-frequency", title: "CPU Uncore Frequency", unit: "MHz", categories: ["cpu_ultra_fast"], build: buildCPUUncoreFrequencySeries },
+  { id: "gpu-frequency", title: "GPU Frequency", unit: "MHz", categories: ["gpu_fast", "amdgpu_fast"], build: buildGPUFrequencySeries },
+  { id: "cpu-power", title: "CPU Package Power", unit: "W", categories: ["cpu_ultra_fast"], build: buildCPUPowerSeries },
+  { id: "cpu-dram-power", title: "CPU DRAM Power", unit: "W", categories: ["cpu_ultra_fast"], build: buildCPUDramPowerSeries },
+  { id: "gpu-power", title: "GPU Power", unit: "W", categories: ["gpu_fast", "amdgpu_fast"], build: buildGPUPowerSeries },
+];
+
+type OverviewChartProps = {
+  chart: typeof overviewCharts[number];
+  nodes: NodeRuntime[];
+  history: HistoryMap;
+};
+
+const OverviewPlot = memo(function OverviewPlot({ chart, series }: {
+  chart: OverviewChartProps["chart"];
+  series: ChartBuildResult | null;
+}) {
+  if (!series) return null;
+  const showTotal = chart.unit === "W";
+  const total = showTotal ? latestTotalOfAllLines(series) : null;
+  const statusKey = showTotal ? firstLineKeyWithValue(series) : null;
+  return (
+    <MetricChart
+      chartId={`power-overview-${chart.id}`}
+      title={chart.title}
+      yLabel={chart.unit}
+      data={series.data}
+      lines={series.lines}
+      yDomain={[0, Math.max(series.maxY, 1)]}
+      showCurrentStatus={showTotal}
+      currentValueFormatter={(_, line) => line.key === statusKey && total !== null ? `${formatNumber(total, 3)} W` : null}
+      connectNulls
+    />
+  );
+}, (prev, next) => prev.chart === next.chart && next.series === null);
+
+const OverviewChart = memo(function OverviewChart({ chart, nodes, history }: OverviewChartProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    if (!ref.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  // Keep the last rendered paths and controls offscreen without retaining their raw history.
+  return <div ref={ref} className="shrink-0">
+    <OverviewPlot chart={chart} series={visible ? chart.build(nodes, history) : null} />
+  </div>;
+}, (prev, next) => {
+  if (prev.chart !== next.chart) return false;
+  return prev.nodes.length === next.nodes.length && next.nodes.every((node, i) =>
+    prev.nodes[i].nodeId === node.nodeId && prev.nodes[i].registration === node.registration &&
+    next.chart.categories.every((key) => prev.history[node.nodeId]?.[key] === next.history[node.nodeId]?.[key]));
+});
+
 export function PowerModuleView({ nodes, history, sendCommand }: PowerModuleViewProps) {
   const sortedNodes = useMemo(() => nodes.slice().sort(compareNodes), [nodes]);
 
-  const cpuFrequency = useMemo(() => buildCPUFrequencySeries(sortedNodes, history), [sortedNodes, history]);
-  const cpuUncoreFrequency = useMemo(() => buildCPUUncoreFrequencySeries(sortedNodes, history), [sortedNodes, history]);
-  const gpuFrequency = useMemo(() => buildGPUFrequencySeries(sortedNodes, history), [sortedNodes, history]);
-  const cpuPower = useMemo(() => buildCPUPowerSeries(sortedNodes, history), [sortedNodes, history]);
-  const cpuDramPower = useMemo(() => buildCPUDramPowerSeries(sortedNodes, history), [sortedNodes, history]);
-  const gpuPower = useMemo(() => buildGPUPowerSeries(sortedNodes, history), [sortedNodes, history]);
-
   const cpuControlDevices = useMemo(() => collectCPUControlDevices(sortedNodes, history), [sortedNodes, history]);
   const gpuControlDevices = useMemo(() => collectGPUControlDevices(sortedNodes), [sortedNodes]);
-
-  const cpuPowerTotal = useMemo(() => latestTotalOfAllLines(cpuPower), [cpuPower]);
-  const cpuDramPowerTotal = useMemo(() => latestTotalOfAllLines(cpuDramPower), [cpuDramPower]);
-  const gpuPowerTotal = useMemo(() => latestTotalOfAllLines(gpuPower), [gpuPower]);
-  const cpuPowerStatusKey = useMemo(() => firstLineKeyWithValue(cpuPower), [cpuPower]);
-  const cpuDramPowerStatusKey = useMemo(() => firstLineKeyWithValue(cpuDramPower), [cpuDramPower]);
-  const gpuPowerStatusKey = useMemo(() => firstLineKeyWithValue(gpuPower), [gpuPower]);
 
   const cpuUncoreDevices = useMemo(() => cpuControlDevices.filter((d) => d.canTuneUncore), [cpuControlDevices]);
   const cpuDramCapDevices = useMemo(
@@ -2010,87 +2046,9 @@ export function PowerModuleView({ nodes, history, sendCommand }: PowerModuleView
   return (
     <div className="grid gap-3 lg:h-full lg:min-h-0 lg:grid-cols-[4fr_3fr_3fr] lg:grid-rows-1 lg:overflow-hidden">
       <div className="flex flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-        <div className="shrink-0">
-          <MetricChart
-            chartId="power-overview-cpu-frequency"
-            title="CPU Core Frequency"
-            yLabel="MHz"
-            data={cpuFrequency.data}
-            lines={cpuFrequency.lines}
-            yDomain={[0, Math.max(cpuFrequency.maxY, 1)]}
-            connectNulls
-          />
-        </div>
-        <div className="shrink-0">
-          <MetricChart
-            chartId="power-overview-cpu-uncore-frequency"
-            title="CPU Uncore Frequency"
-            yLabel="MHz"
-            data={cpuUncoreFrequency.data}
-            lines={cpuUncoreFrequency.lines}
-            yDomain={[0, Math.max(cpuUncoreFrequency.maxY, 1)]}
-            connectNulls
-          />
-        </div>
-        <div className="shrink-0">
-          <MetricChart
-            chartId="power-overview-gpu-frequency"
-            title="GPU Frequency"
-            yLabel="MHz"
-            data={gpuFrequency.data}
-            lines={gpuFrequency.lines}
-            yDomain={[0, Math.max(gpuFrequency.maxY, 1)]}
-            connectNulls
-          />
-        </div>
-        <div className="shrink-0">
-          <MetricChart
-            chartId="power-overview-cpu-power"
-            title="CPU Package Power"
-            yLabel="W"
-            data={cpuPower.data}
-            lines={cpuPower.lines}
-            yDomain={[0, Math.max(cpuPower.maxY, 1)]}
-            showCurrentStatus
-            currentValueFormatter={(_value, line) => {
-              if (line.key !== cpuPowerStatusKey || cpuPowerTotal === null) return null;
-              return `${formatNumber(cpuPowerTotal, 3)} W`;
-            }}
-            connectNulls
-          />
-        </div>
-        <div className="shrink-0">
-          <MetricChart
-            chartId="power-overview-cpu-dram-power"
-            title="CPU DRAM Power"
-            yLabel="W"
-            data={cpuDramPower.data}
-            lines={cpuDramPower.lines}
-            yDomain={[0, Math.max(cpuDramPower.maxY, 1)]}
-            showCurrentStatus
-            currentValueFormatter={(_value, line) => {
-              if (line.key !== cpuDramPowerStatusKey || cpuDramPowerTotal === null) return null;
-              return `${formatNumber(cpuDramPowerTotal, 3)} W`;
-            }}
-            connectNulls
-          />
-        </div>
-        <div className="shrink-0">
-          <MetricChart
-            chartId="power-overview-gpu-power"
-            title="GPU Power"
-            yLabel="W"
-            data={gpuPower.data}
-            lines={gpuPower.lines}
-            yDomain={[0, Math.max(gpuPower.maxY, 1)]}
-            showCurrentStatus
-            currentValueFormatter={(_value, line) => {
-              if (line.key !== gpuPowerStatusKey || gpuPowerTotal === null) return null;
-              return `${formatNumber(gpuPowerTotal, 3)} W`;
-            }}
-            connectNulls
-          />
-        </div>
+        {overviewCharts.map((chart) => (
+          <OverviewChart key={chart.id} chart={chart} nodes={sortedNodes} history={history} />
+        ))}
       </div>
 
       <div className="space-y-3 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:px-1">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Server, Settings2, Zap } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +25,7 @@ function basicInfo(registration: Record<string, any> | null | undefined): Record
   return (registration?.basic ?? null) as Record<string, any> | null;
 }
 
-export function NodeSidebar({
+export const NodeSidebar = memo(function NodeSidebar({
   wsConnected,
   nodes,
   selectedNodeId,
@@ -339,4 +339,15 @@ export function NodeSidebar({
       </div>
     </aside>
   );
-}
+}, (prev, next) =>
+  prev.wsConnected === next.wsConnected && prev.selectedNodeId === next.selectedNodeId &&
+  prev.powerSelected === next.powerSelected && prev.nodesSelected === next.nodesSelected &&
+  prev.settingsSelected === next.settingsSelected && prev.onSelectNode === next.onSelectNode &&
+  prev.onSelectNodes === next.onSelectNodes && prev.onSelectPower === next.onSelectPower &&
+  prev.onSelectSettings === next.onSelectSettings && prev.nodes.length === next.nodes.length &&
+  next.nodes.every((node, i) => {
+    const old = prev.nodes[i];
+    return old.nodeId === node.nodeId && old.connected === node.connected &&
+      old.sourceIP === node.sourceIP && old.registration === node.registration;
+  }),
+);

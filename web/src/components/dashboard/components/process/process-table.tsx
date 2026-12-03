@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp } from "lucide-react";
-import type { MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 
@@ -9,7 +9,6 @@ import {
   DenseTable,
   DenseTableBody,
   DenseTableCell,
-  DenseTableFrame,
   DenseTableHead,
   DenseTableHeaderCell,
   DenseTableRow,
@@ -28,6 +27,14 @@ type ProcessTableProps = {
   onSignal: (pid: number, signal: number) => void;
 };
 
+const rowHeight = 24;
+const overscan = 8;
+
+function Spacer({ rows }: { rows: number }) {
+  if (rows === 0) return null;
+  return <tr aria-hidden="true"><td colSpan={8} style={{ height: rows * rowHeight, padding: 0 }} /></tr>;
+}
+
 function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
   if (!active) return <span className="text-[var(--telemetry-muted-fg)] opacity-50">-</span>;
   return dir === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />;
@@ -43,6 +50,19 @@ export function ProcessTable({
   commandPending,
   onSignal,
 }: ProcessTableProps) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const [viewportHeight, setViewportHeight] = useState(640);
+  const [scrollRow, setScrollRow] = useState(0);
+  useEffect(() => {
+    if (!viewport.current) return;
+    const observer = new ResizeObserver(([entry]) => setViewportHeight(entry.contentRect.height));
+    observer.observe(viewport.current);
+    return () => observer.disconnect();
+  }, []);
+  const visibleCount = Math.ceil(viewportHeight / rowHeight) + 1;
+  const start = Math.max(0, Math.min(scrollRow, rows.length - visibleCount) - overscan);
+  const end = Math.min(rows.length, start + visibleCount + 2 * overscan);
+
   const compactCellClass = "py-0.5";
   const signalButtonClass = "h-4 rounded-sm px-1 text-[9px] leading-none";
 
@@ -84,8 +104,13 @@ export function ProcessTable({
   };
 
   return (
-    <DenseTableFrame>
-      <DenseTable className="min-w-[1180px] table-auto">
+    <div ref={viewport} className="telemetry-table-frame max-h-[70vh] overflow-auto"
+      onScroll={(event) => setScrollRow(Math.floor(event.currentTarget.scrollTop / rowHeight))}>
+      <DenseTable className="min-w-[1180px] table-fixed" aria-rowcount={rows.length + 1}>
+        <colgroup>
+          <col className="w-20" /><col className="w-20" /><col className="w-28" /><col className="w-20" />
+          <col className="w-24" /><col className="w-28" /><col /><col className="w-[205px]" />
+        </colgroup>
         <DenseTableHead>
           <tr>
             {[
@@ -112,24 +137,23 @@ export function ProcessTable({
           </tr>
         </DenseTableHead>
         <DenseTableBody>
-          {rows.map((p) => (
+          <Spacer rows={start} />
+          {rows.slice(start, end).map((p, i) => (
             <DenseTableRow
-              key={`proc-${p.pid}`}
+              key={p.pid}
+              aria-rowindex={start + i + 2}
               onClick={(evt) => onRowClick(evt, p.pid)}
               title={pinnedPids.has(p.pid) ? "Click row to unpin" : "Click row to pin on top"}
-              style={
-                pinnedPids.has(p.pid)
-                  ? {
-                      background: "color-mix(in oklch, var(--telemetry-accent-soft) 82%, white 18%)",
-                    }
-                  : undefined
-              }
+              style={{
+                height: rowHeight,
+                background: pinnedPids.has(p.pid) ? "var(--telemetry-accent-soft)" : undefined,
+              }}
             >
               <DenseTableCell className={`${compactCellClass} font-mono`}>{p.pid}</DenseTableCell>
               <DenseTableCell className={`${compactCellClass} font-mono text-[var(--telemetry-muted-fg)]`}>
                 {p.ppid}
               </DenseTableCell>
-              <DenseTableCell className={`${compactCellClass} font-medium`}>{p.user}</DenseTableCell>
+              <DenseTableCell className={`${compactCellClass} truncate font-medium`}>{p.user}</DenseTableCell>
               <DenseTableCell className={`${compactCellClass} font-mono ${stateClass(p.state)}`}>{p.state}</DenseTableCell>
               <DenseTableCell className={`${compactCellClass} font-mono ${cpuClass(p.cpu)}`}>
                 {formatPercent(p.cpu)}
@@ -194,8 +218,9 @@ export function ProcessTable({
               </DenseTableCell>
             </DenseTableRow>
           ))}
+          <Spacer rows={rows.length - end} />
         </DenseTableBody>
       </DenseTable>
-    </DenseTableFrame>
+    </div>
   );
 }

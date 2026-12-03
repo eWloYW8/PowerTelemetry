@@ -1,16 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { nearestPoint, preparePlot, type Bound } from "./plot-data";
 
 import {
   Select,
@@ -26,7 +17,7 @@ import {
   loadChartRenderMaxPoints,
   uiSettingsChangedEventName,
 } from "../../state/ui-settings";
-import { nsToPreciseLabel, toBigIntNs } from "../../utils/time";
+import { nsToPreciseLabel } from "../../utils/time";
 import { formatNumber } from "../../utils/units";
 
 type MetricChartProps = {
@@ -35,13 +26,11 @@ type MetricChartProps = {
   yLabel: string;
   data: Array<Record<string, number | string>>;
   lines: ChartLineDef[];
-  yDomain?: [number | "auto" | "dataMin" | "dataMax", number | "auto" | "dataMin" | "dataMax"];
+  yDomain?: [Bound, Bound];
   showCurrentStatus?: boolean;
   currentValueFormatter?: (value: number, line: ChartLineDef) => string | null;
   connectNulls?: boolean;
 };
-
-type ChartDataRow = Record<string, number | string> & { __xMs: number };
 
 const windowOptions: Array<{ value: number; label: string }> = [
   { value: 1, label: "1s" },
@@ -58,29 +47,16 @@ const windowOptions: Array<{ value: number; label: string }> = [
 ];
 
 const defaultWindowSec = 60;
+const left = 64;
+const top = 12;
+const bottom = 229;
 
-function rowTsNs(row: Record<string, number | string>): bigint {
-  return toBigIntNs((row.tsNs ?? row.ts_ns ?? 0) as string | number);
+function lineColor(color: string) {
+  return `color-mix(in srgb, ${color}, white var(--telemetry-line-tint, 0%))`;
 }
 
-function downsampleRows(rows: ChartDataRow[], maxPoints: number): ChartDataRow[] {
-  if (rows.length <= maxPoints) return rows;
-  if (maxPoints <= 2) return [rows[0], rows[rows.length - 1]];
-
-  const next: ChartDataRow[] = [];
-  const step = (rows.length - 1) / (maxPoints - 1);
-  let lastIdx = -1;
-
-  for (let i = 0; i < maxPoints; i += 1) {
-    const idx = i === maxPoints - 1 ? rows.length - 1 : Math.round(i * step);
-    if (idx === lastIdx) continue;
-    next.push(rows[idx]);
-    lastIdx = idx;
-  }
-  if (next[next.length - 1] !== rows[rows.length - 1]) {
-    next.push(rows[rows.length - 1]);
-  }
-  return next;
+function project(value: number, min: number, max: number, from: number, to: number) {
+  return from + (value - min) / (max - min) * (to - from);
 }
 
 export function MetricChart({
@@ -126,37 +102,37 @@ export function MetricChart({
     return () => window.removeEventListener(uiSettingsChangedEventName, sync);
   }, []);
 
-  const { chartData, xDomain } = useMemo(() => {
-    const fallbackLatest = BigInt(Date.now()) * 1_000_000n;
-    if (data.length === 0) {
-      const minTs = fallbackLatest - BigInt(windowSec) * 1_000_000_000n;
-      return {
-        chartData: [] as ChartDataRow[],
-        xDomain: [Number(minTs / 1_000_000n), Number(fallbackLatest / 1_000_000n)] as [number, number],
-      };
-    }
+  const plotRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [cursor, setCursor] = useState<{ time: number } | { index: number } | null>(null);
+  useEffect(() => {
+    const el = plotRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
-    let latest = 0n;
-    const withTs = data.map((row) => {
-      const ts = rowTsNs(row);
-      if (ts > latest) latest = ts;
-      return { row, ts };
-    });
-    if (latest <= 0n) {
-      latest = fallbackLatest;
-    }
-    const minTs = latest - BigInt(windowSec) * 1_000_000_000n;
-    const filtered = withTs.filter((x) => x.ts > 0n && x.ts >= minTs && x.ts <= latest);
-    const rows: ChartDataRow[] = filtered.map((x) => ({
-      ...x.row,
-      __xMs: Number(x.ts / 1_000_000n),
-    }));
-
-    return {
-      chartData: downsampleRows(rows, maxRenderPoints),
-      xDomain: [Number(minTs / 1_000_000n), Number(latest / 1_000_000n)] as [number, number],
-    };
-  }, [data, windowSec, maxRenderPoints]);
+  const plot = useMemo(() => preparePlot(data, lines, windowSec, maxRenderPoints, connectNulls),
+    [data, lines, windowSec, maxRenderPoints, connectNulls]);
+  const right = Math.max(left + 1, width - 12);
+  const dataMin = Number.isFinite(plot.min) ? plot.min : 0;
+  const dataMax = Number.isFinite(plot.max) ? plot.max : 0;
+  const minY = typeof yDomain?.[0] === "number" ? Math.min(dataMin, yDomain[0]) : dataMin;
+  const upper = typeof yDomain?.[1] === "number" ? Math.max(dataMax, yDomain[1]) : dataMax;
+  const maxY = upper > minY ? upper : minY + 1;
+  const scaleX = (x: number) => project(x, plot.xMin, plot.xMax, left, right);
+  const scaleY = (y: number) => project(y, minY, maxY, bottom, top);
+  const paths = useMemo(() => plot.series.map(({ drawn }) => drawn.map((point, i) => {
+    const move = i === 0 || drawn[i - 1].segment !== point.segment;
+    const x = project(point.x, plot.xMin, plot.xMax, left, right);
+    const y = project(point.y, minY, maxY, bottom, top);
+    return (move ? "M" : "L") + x.toFixed(2) + "," + y.toFixed(2);
+  }).join("")), [plot, right, minY, maxY]);
+  const hovered = cursor && ("time" in cursor
+    ? nearestPoint(plot.visible, cursor.time)
+    : plot.visible[Math.min(cursor.index, plot.visible.length - 1)]);
+  const xTicks = Math.max(2, Math.min(8, Math.floor((right - left) / 90) + 1));
 
   const formatXAxisTick = (value: number): string => {
     const d = new Date(value);
@@ -170,141 +146,12 @@ export function MetricChart({
     return `${hh}:${mm}:${ss}`;
   };
 
-  const renderTooltip = ({
-    active,
-    payload,
-    label,
-  }: {
-    active?: boolean;
-    payload?: readonly any[];
-    label?: number | string;
-  }) => {
-    if (!active) return null;
-
-    const row = (payload?.[0]?.payload ?? {}) as Record<string, number | string>;
-    const hoveredXMs =
-      typeof row.__xMs === "number"
-        ? row.__xMs
-        : typeof label === "number"
-          ? label
-          : Number(label ?? NaN);
-
-    const ts = (() => {
-      const rowTs = rowTsNs(row);
-      if (rowTs > 0n) return rowTs;
-      if (Number.isFinite(hoveredXMs)) {
-        return BigInt(Math.trunc(hoveredXMs)) * 1_000_000n;
-      }
-      return 0n;
-    })();
-
-    const payloadByKey = new Map<string, any>();
-    for (const p of payload ?? []) {
-      payloadByKey.set(String(p.dataKey ?? ""), p);
-    }
-
-    const tooltipItems = lines.map((line) => {
-      const existing = payloadByKey.get(line.key);
-      if (existing) {
-        const value = Number(existing.value ?? 0);
-        if (Number.isFinite(value)) {
-          return { key: line.key, label: line.label, color: line.color, value };
-        }
-      }
-
-      let nearestValue: number | null = null;
-      let nearestDelta = Number.POSITIVE_INFINITY;
-      let latestX = Number.NEGATIVE_INFINITY;
-      let latestValue: number | null = null;
-      for (let i = 0; i < chartData.length; i += 1) {
-        const x = Number(chartData[i]?.__xMs ?? NaN);
-        if (!Number.isFinite(x)) continue;
-        const raw = chartData[i]?.[line.key];
-        const value = typeof raw === "number" ? raw : Number(raw);
-        if (!Number.isFinite(value)) continue;
-
-        if (x >= latestX) {
-          latestX = x;
-          latestValue = value;
-        }
-
-        if (!Number.isFinite(hoveredXMs)) continue;
-        const delta = Math.abs(x - hoveredXMs);
-        if (delta < nearestDelta) {
-          nearestDelta = delta;
-          nearestValue = value;
-        }
-      }
-
-      return {
-        key: line.key,
-        label: line.label,
-        color: line.color,
-        value: nearestValue ?? latestValue,
-      };
-    });
-
-    return (
-      <div className="telemetry-panel min-w-[170px] p-2 shadow-md">
-        <div className="mb-1 text-[11px] font-medium text-[var(--telemetry-text)]">
-          {ts > 0n ? nsToPreciseLabel(ts) : "timestamp unavailable"}
-        </div>
-        <div className="space-y-0.5 text-[11px]">
-          {tooltipItems.map((item, idx) => {
-            return (
-              <div key={`${item.key ?? idx}`} className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-1 text-[var(--telemetry-muted-fg)]">
-                  <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
-                  {item.label}
-                </span>
-                <span className="font-mono text-[var(--telemetry-text)]">
-                  {item.value === null ? "-" : formatNumber(item.value, 3)}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  const currentStatusItems = useMemo(() => {
-    if (!showCurrentStatus) return [] as Array<{ line: ChartLineDef; text: string }>;
-    return lines
-      .map((line) => {
-        let bestTs = -1n;
-        let bestValue: number | null = null;
-
-        for (const row of chartData) {
-          const ts = rowTsNs(row);
-          if (ts <= 0n) continue;
-          const raw = row[line.key];
-          const value = typeof raw === "number" ? raw : Number(raw);
-          if (!Number.isFinite(value)) continue;
-          if (ts >= bestTs) {
-            bestTs = ts;
-            bestValue = value;
-          }
-        }
-
-        if (bestValue === null) {
-          for (let i = chartData.length - 1; i >= 0; i -= 1) {
-            const raw = chartData[i]?.[line.key];
-            const value = typeof raw === "number" ? raw : Number(raw);
-            if (Number.isFinite(value)) {
-              bestValue = value;
-              break;
-            }
-          }
-        }
-
-        if (bestValue === null) return null;
-        const text = currentValueFormatter ? currentValueFormatter(bestValue, line) : formatNumber(bestValue, 3);
-        if (!text) return null;
-        return { line, text };
-      })
-      .filter((item): item is { line: ChartLineDef; text: string } => item !== null);
-  }, [showCurrentStatus, lines, chartData, currentValueFormatter]);
+  const currentStatusItems = showCurrentStatus ? plot.series.flatMap(({ line, points }) => {
+    const last = points.at(-1);
+    if (!last) return [];
+    const text = currentValueFormatter ? currentValueFormatter(last.y, line) : formatNumber(last.y, 3);
+    return text ? [{ line, text }] : [];
+  }) : [];
 
   return (
     <div className="telemetry-panel overflow-hidden">
@@ -317,7 +164,7 @@ export function MetricChart({
                 {currentStatusItems.map((item) => (
                   <span key={`${chartId}-${item.line.key}`} className="inline-flex items-center gap-1">
                     {currentStatusItems.length > 1 ? (
-                      <span style={{ color: item.line.color }}>{item.line.label}:</span>
+                      <span style={{ color: lineColor(item.line.color) }}>{item.line.label}:</span>
                     ) : null}
                     <span className="text-[var(--telemetry-text)]">{item.text}</span>
                   </span>
@@ -329,7 +176,7 @@ export function MetricChart({
         <div className="flex shrink-0 items-center gap-2">
           <span className="telemetry-muted">Window</span>
           <Select value={String(windowSec)} onValueChange={(value) => setWindowSec(Number(value))}>
-            <SelectTrigger size="sm" className="h-7 w-[84px] bg-[var(--telemetry-surface-soft)] text-xs">
+            <SelectTrigger aria-label={title + " time window"} size="sm" className="h-7 w-[84px] bg-[var(--telemetry-surface-soft)] text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end" position="popper" side="bottom" sideOffset={4} collisionPadding={8}>
@@ -342,55 +189,67 @@ export function MetricChart({
           </Select>
         </div>
       </div>
-      <div className="h-80 w-full px-2 py-2">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={chartData}>
-            <CartesianGrid stroke="var(--telemetry-border-subtle)" strokeDasharray="3 3" />
-            <XAxis
-              type="number"
-              dataKey="__xMs"
-              domain={xDomain}
-              allowDataOverflow
-              tickFormatter={formatXAxisTick}
-              minTickGap={18}
-              tick={{ fill: "var(--telemetry-muted-fg)", fontSize: 11 }}
-              axisLine={{ stroke: "var(--telemetry-border)" }}
-              tickLine={{ stroke: "var(--telemetry-border)" }}
-            />
-            <YAxis
-              width={70}
-              domain={yDomain ?? ["auto", "auto"]}
-              tickFormatter={(value) => formatNumber(Number(value), 3)}
-              tick={{ fill: "var(--telemetry-muted-fg)", fontSize: 11 }}
-              axisLine={{ stroke: "var(--telemetry-border)" }}
-              tickLine={{ stroke: "var(--telemetry-border)" }}
-              label={{ value: yLabel, angle: -90, position: "insideLeft", fill: "var(--telemetry-muted-fg)", fontSize: 11 }}
-            />
-            <Tooltip
-              content={renderTooltip}
-              cursor={{ stroke: "var(--telemetry-border-strong)" }}
-              wrapperStyle={{ zIndex: 40, pointerEvents: "none" }}
-            />
-            <Legend
-              iconSize={8}
-              wrapperStyle={{ fontSize: "11px", color: "var(--telemetry-muted-fg)", zIndex: 10 }}
-              formatter={(value) => <span style={{ color: "var(--telemetry-muted-fg)" }}>{String(value)}</span>}
-            />
-            {lines.map((line) => (
-              <Line
-                key={line.key}
-                type="linear"
-                dataKey={line.key}
-                name={line.label}
-                stroke={line.color}
-                strokeWidth={0.8}
-                dot={false}
-                connectNulls={connectNulls}
-                isAnimationActive={false}
-              />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
+      <div className="px-2 py-2">
+        <div className="relative" ref={plotRef}>
+          <svg
+            aria-label={title + " (" + yLabel + ")"}
+            role="group"
+            tabIndex={0}
+            className="block h-[258px] w-full text-[11px] text-[var(--telemetry-muted-fg)]"
+            onPointerMove={(event) => {
+              const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
+              setCursor(x < left || x > right ? null : { time: project(x, left, right, plot.xMin, plot.xMax) });
+            }}
+            onPointerLeave={() => setCursor(null)}
+            onBlur={() => setCursor(null)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") { setCursor(null); return; }
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              event.preventDefault();
+              const i = hovered ? plot.visible.indexOf(hovered) + (event.key === "ArrowRight" ? 1 : -1) : 0;
+              setCursor({ index: Math.max(0, Math.min(plot.visible.length - 1, i)) });
+            }}
+          >
+            {width > left && <>
+              {Array.from({ length: 5 }, (_, i) => {
+                const value = minY + (maxY - minY) * i / 4;
+                const y = scaleY(value);
+                return <g key={i}>
+                  <line x1={left} x2={right} y1={y} y2={y} stroke="var(--telemetry-border-subtle)" strokeDasharray="3 3" />
+                  <text x={left - 5} y={y} dy="0.32em" textAnchor="end" fill="currentColor">{formatNumber(value, 3)}</text>
+                </g>;
+              })}
+              {Array.from({ length: xTicks }, (_, i) => {
+                const value = plot.xMin + (plot.xMax - plot.xMin) * i / (xTicks - 1);
+                const x = scaleX(value);
+                return <g key={i}>
+                  <line x1={x} x2={x} y1={top} y2={bottom} stroke="var(--telemetry-border-subtle)" strokeDasharray="3 3" />
+                  <text x={x} y={bottom + 18} textAnchor={i === 0 ? "start" : i === xTicks - 1 ? "end" : "middle"} fill="currentColor">{formatXAxisTick(value)}</text>
+                </g>;
+              })}
+              <text transform="translate(11 120) rotate(-90)" textAnchor="middle" fill="currentColor">{yLabel}</text>
+              {plot.series.map(({ line, drawn }, i) => drawn.length === 1
+                ? <circle key={line.key} cx={scaleX(drawn[0].x)} cy={scaleY(drawn[0].y)} r={2} fill={lineColor(line.color)} />
+                : <path key={line.key} d={paths[i]} fill="none" stroke={lineColor(line.color)} strokeWidth={1.25} />)}
+              {hovered && <line x1={scaleX(hovered.x)} x2={scaleX(hovered.x)} y1={top} y2={bottom} stroke="var(--telemetry-border-strong)" />}
+            </>}
+          </svg>
+          {hovered && <div role="tooltip" className="telemetry-panel pointer-events-none absolute top-3 z-10 max-w-full p-2 text-[11px] shadow-md"
+            style={scaleX(hovered.x) > width / 2 ? { right: width - scaleX(hovered.x) + 6 } : { left: scaleX(hovered.x) + 6 }}>
+            <div className="mb-1 font-mono">{nsToPreciseLabel(hovered.ns)}</div>
+            {plot.series.map(({ line, points }) => {
+              const value = Number(hovered.row[line.key] ?? nearestPoint(points, hovered.x)?.y);
+              return <div key={line.key} className="flex justify-between gap-3">
+                <span>{line.label}</span><span className="font-mono">{Number.isFinite(value) ? formatNumber(value, 3) : "–"}</span>
+              </div>;
+            })}
+          </div>}
+        </div>
+        <div className="flex min-h-6 flex-wrap justify-center gap-x-3 text-[11px] text-[var(--telemetry-muted-fg)]">
+          {lines.map((line) => <span key={line.key} className="inline-flex items-center gap-1">
+            <span className="h-0.5 w-3" style={{ backgroundColor: lineColor(line.color) }} />{line.label}
+          </span>)}
+        </div>
       </div>
     </div>
   );

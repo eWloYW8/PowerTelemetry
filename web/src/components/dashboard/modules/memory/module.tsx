@@ -6,7 +6,6 @@ import { MemoryStick } from "lucide-react";
 import { MetricChart } from "../../components/charts/metric-chart";
 import type { RawHistorySample } from "../../types";
 import { maxOr } from "../../utils/rates";
-import { nsToTimeLabel } from "../../utils/time";
 import { formatBytes, formatNumber } from "../../utils/units";
 import { moduleMeta, numField } from "../shared/data";
 import { Section, StatRow } from "../shared/section";
@@ -27,7 +26,6 @@ export function MemoryModuleView({ registration, latestRaw, historyByCategory }:
       const m = item.sample.memoryMetrics ?? item.sample.memory_metrics ?? {};
       return {
         tsNs: item.atNs.toString(),
-        time: nsToTimeLabel(item.atNs),
         usedGB: numField(m, "usedBytes", "used_bytes") / 1024 / 1024 / 1024,
         cachedGB: numField(m, "cachedBytes", "cached_bytes") / 1024 / 1024 / 1024,
       };

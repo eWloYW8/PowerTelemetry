@@ -16,7 +16,6 @@ import { CpuCoreDenseTable } from "../../components/cpu/core-dense-table";
 import { RichControlSlider } from "../../components/ui/rich-control-slider";
 import type { CpuCoreDenseRow, RawHistorySample } from "../../types";
 import { deltaRate, maxOr } from "../../utils/rates";
-import { nsToTimeLabel } from "../../utils/time";
 import { clamp, formatKHz, formatNumber, formatPowerMicroW } from "../../utils/units";
 import { formatIDRanges, moduleMeta, numField, sampledAtNs, strField } from "../shared/data";
 import { useThrottledEmitter } from "../shared/live-control";
@@ -424,7 +423,7 @@ export function CPUModuleView({
         perPkg.length > 0
           ? perPkg.reduce((acc, c) => acc + numField(c, "utilization") * 100, 0) / perPkg.length
           : 0;
-      return { tsNs: item.atNs.toString(), time: nsToTimeLabel(item.atNs), utilPct: utilAvg };
+      return { tsNs: item.atNs.toString(), utilPct: utilAvg };
     });
   }, [historyByCategory.cpu_medium, packageId]);
 
@@ -440,7 +439,7 @@ export function CPUModuleView({
             perPkg.length /
             1000
           : 0;
-      return { tsNs: item.atNs.toString(), time: nsToTimeLabel(item.atNs), avgMHz };
+      return { tsNs: item.atNs.toString(), avgMHz };
     });
   }, [historyByCategory.cpu_medium, packageId]);
 
@@ -452,7 +451,6 @@ export function CPUModuleView({
       const temp = temps.find((t) => numField(t, "packageId", "package_id") === packageId) ?? null;
       return {
         tsNs: item.atNs.toString(),
-        time: nsToTimeLabel(item.atNs),
         tempC: numField(temp, "milliC", "milli_c") / 1000,
       };
     });
@@ -467,7 +465,6 @@ export function CPUModuleView({
       const breakdown = packageRealtimePowerBreakdownMicroW(prev, cur, packageId);
       const row: Record<string, number | string> = {
         tsNs: cur.atNs.toString(),
-        time: nsToTimeLabel(cur.atNs),
         coreW: breakdown.coreMicroW / 1_000_000,
       };
       if (breakdown.hasDram) {
@@ -494,7 +491,7 @@ export function CPUModuleView({
       const uncore = (payload.uncore ?? []) as Array<Record<string, any>>;
       const pkg = uncore.find((u) => numField(u, "packageId", "package_id") === packageId) ?? null;
       const currentMHz = numField(pkg, "currentKhz", "current_khz") / 1000;
-      return { tsNs: item.atNs.toString(), time: nsToTimeLabel(item.atNs), currentMHz };
+      return { tsNs: item.atNs.toString(), currentMHz };
     });
   }, [historyByCategory.cpu_ultra_fast, packageId]);
 

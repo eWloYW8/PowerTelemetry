@@ -7,7 +7,6 @@ import { MetricChart } from "../../components/charts/metric-chart";
 import { RichControlSlider } from "../../components/ui/rich-control-slider";
 import type { RawHistorySample } from "../../types";
 import { maxOr } from "../../utils/rates";
-import { nsToTimeLabel } from "../../utils/time";
 import { clamp, formatBytes, formatNumber, formatPowerMilliW } from "../../utils/units";
 import { moduleMeta, numField, strField } from "../shared/data";
 import { useThrottledEmitter } from "../shared/live-control";
@@ -196,7 +195,6 @@ export function GPUModuleView({
       const memUtil = numField(dev, "utilizationMem", "utilization_mem");
       return {
         tsNs: item.atNs.toString(),
-        time: nsToTimeLabel(item.atNs),
         gpuUtilPct: gpuUtil,
         memUtilPct: memUtil,
       };
@@ -211,7 +209,7 @@ export function GPUModuleView({
       >;
       const dev = devices.find((d) => numField(d, "index") === gpuIndex) ?? null;
       const powerW = numField(dev, "powerUsageMilliwatt", "power_usage_milliwatt") / 1000;
-      return { tsNs: item.atNs.toString(), time: nsToTimeLabel(item.atNs), powerW };
+      return { tsNs: item.atNs.toString(), powerW };
     });
   }, [historyByCategory.gpu_fast, gpuIndex]);
 
@@ -224,7 +222,7 @@ export function GPUModuleView({
       const dev = devices.find((d) => numField(d, "index") === gpuIndex) ?? null;
       const smMHz = numField(dev, "graphicsClockMhz", "graphics_clock_mhz");
       const memMHz = numField(dev, "memoryClockMhz", "memory_clock_mhz");
-      return { tsNs: item.atNs.toString(), time: nsToTimeLabel(item.atNs), smMHz, memMHz };
+      return { tsNs: item.atNs.toString(), smMHz, memMHz };
     });
   }, [historyByCategory.gpu_fast, gpuIndex]);
 
@@ -236,7 +234,7 @@ export function GPUModuleView({
       >;
       const dev = devices.find((d) => numField(d, "index") === gpuIndex) ?? null;
       const usedGB = numField(dev, "memoryUsedBytes", "memory_used_bytes") / BYTES_PER_GB;
-      return { tsNs: item.atNs.toString(), time: nsToTimeLabel(item.atNs), usedGB };
+      return { tsNs: item.atNs.toString(), usedGB };
     });
   }, [historyByCategory.gpu_fast, gpuIndex]);
 

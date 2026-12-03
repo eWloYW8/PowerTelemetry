@@ -15,7 +15,6 @@ import {
 } from "../../components/ui/dense-table";
 import type { ChartLineDef, RawHistorySample } from "../../types";
 import { deltaRate } from "../../utils/rates";
-import { nsToTimeLabel } from "../../utils/time";
 import { formatBytes, formatNumber } from "../../utils/units";
 import { linePalette, numField, sampledAtNs, strField } from "../shared/data";
 import { Section } from "../shared/section";
@@ -87,7 +86,6 @@ export function NetworkModuleView({ latestRaw, historyByCategory }: NetworkModul
 
       const row: Record<string, number | string> = {
         tsNs: cur.atNs.toString(),
-        time: nsToTimeLabel(cur.atNs),
       };
       for (const c of curIfs) {
         const name = strField(c, "name");
