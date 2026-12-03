@@ -1,4 +1,4 @@
-module github.com/eWloYW8/Telemetry
+module github.com/eWloYW8/PowerTelemetry
 
 go 1.22.0
 

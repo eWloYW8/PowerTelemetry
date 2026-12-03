@@ -6,9 +6,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/eWloYW8/Telemetry/config"
-	"github.com/eWloYW8/Telemetry/logging"
-	"github.com/eWloYW8/Telemetry/server"
+	"github.com/eWloYW8/PowerTelemetry/config"
+	"github.com/eWloYW8/PowerTelemetry/logging"
+	"github.com/eWloYW8/PowerTelemetry/server"
 )
 
 func main() {
@@ -17,10 +17,10 @@ func main() {
 
 	cfg, err := config.LoadServerConfig(*cfgPath)
 	if err != nil {
-		logger := logging.New(config.DefaultServerConfig().Log, "telemetry-server")
+		logger := logging.New(config.DefaultServerConfig().Log, "powertelemetry-server")
 		logger.Fatal().Err(err).Str("config_path", *cfgPath).Msg("load server config")
 	}
-	logger := logging.New(cfg.Log, "telemetry-server")
+	logger := logging.New(cfg.Log, "powertelemetry-server")
 	logger.Info().Str("config_path", *cfgPath).Msg("server starting")
 
 	srv := server.New(cfg, logger)

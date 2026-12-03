@@ -3,8 +3,8 @@ package cpu
 import (
 	"time"
 
-	"github.com/eWloYW8/Telemetry/agent/modules"
-	"github.com/eWloYW8/Telemetry/api"
+	"github.com/eWloYW8/PowerTelemetry/agent/modules"
+	"github.com/eWloYW8/PowerTelemetry/api"
 )
 
 func (m *Module) CollectorEntries() []modules.CollectorEntry {

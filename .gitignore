@@ -3,8 +3,8 @@
 certs
 ui_dist
 
-/telemetry-agent*
-/telemetry-server*
+/powertelemetry-agent*
+/powertelemetry-server*
 
 # protobuf generated files
 **/*.pb.go

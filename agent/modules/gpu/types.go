@@ -1,6 +1,6 @@
 package gpu
 
-import "github.com/eWloYW8/Telemetry/api"
+import "github.com/eWloYW8/PowerTelemetry/api"
 
 const (
 	CategoryFast api.MetricCategory = "gpu_fast"

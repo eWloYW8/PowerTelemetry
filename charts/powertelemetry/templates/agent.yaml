@@ -1,0 +1,141 @@
+{{- $profiles := default (list) .Values.agent.profiles }}
+{{- $names := dict "default" true }}
+{{- range $index, $profile := append $profiles (dict "name" "default") }}
+{{- $fallback := eq $index (len $profiles) }}
+{{- $profileName := required "each agent profile requires a name" $profile.name }}
+{{- if not $fallback }}
+{{- if or (hasKey $names $profileName) (gt (len $profileName) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $profileName)) }}
+{{- fail (printf "invalid agent profile name %q: use a unique DNS label other than default" $profileName) }}
+{{- end }}
+{{- $_ := set $names $profileName true }}
+{{- $match := required "each agent profile requires matchLabel" $profile.matchLabel }}
+{{- if or (not $match.key) (not (hasKey $match "value")) (eq $match.value nil) }}
+{{- fail (printf "agent profile %s requires matchLabel.key and matchLabel.value" $profileName) }}
+{{- end }}
+{{- end }}
+{{- $name := printf "%s-agent" $.Release.Name }}
+{{- if not $fallback }}
+{{- $name = printf "%s-%s" $name $profileName }}
+{{- if gt (len $name) 63 }}
+{{- $name = printf "%s-agent-%s" (trunc 46 $.Release.Name | trimSuffix "-") (sha256sum $name | trunc 10) }}
+{{- end }}
+{{- end }}
+{{- $labels := dict "app.kubernetes.io/name" "powertelemetry" "app.kubernetes.io/instance" $.Release.Name "app.kubernetes.io/component" "agent" "powertelemetry.io/profile" $profileName }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- toYaml $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- toYaml $labels | nindent 8 }}
+      annotations:
+        checksum/config: {{ include "powertelemetry.agentConfig" $ | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with $.Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      hostPID: true
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector:
+        kubernetes.io/os: linux
+      tolerations:
+        - operator: Exists
+      {{- if $profiles }}
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  {{- if not $fallback }}
+                  - key: {{ $profile.matchLabel.key | quote }}
+                    operator: In
+                    values: [{{ $profile.matchLabel.value | quote }}]
+                  {{- end }}
+                  {{- /* Exclude every earlier match. NotIn also admits nodes without that label. */}}
+                  {{- range $prior := slice $profiles 0 $index }}
+                  - key: {{ $prior.matchLabel.key | quote }}
+                    operator: NotIn
+                    values: [{{ $prior.matchLabel.value | quote }}]
+                  {{- end }}
+      {{- end }}
+      {{- with $profile.runtimeClassName }}
+      runtimeClassName: {{ . | quote }}
+      {{- end }}
+      containers:
+        - name: agent
+          image: {{ printf "%s:%v" (default $.Values.image.agentRepository $.Values.image.repository) $.Values.image.tag | quote }}
+          {{- with $.Values.image.pullPolicy }}
+          imagePullPolicy: {{ . }}
+          {{- end }}
+          command: ["/usr/local/bin/powertelemetry-agent"]
+          args:
+            - -config
+            - /etc/powertelemetry/config/agent.yaml
+            - -node-id
+            - $(NODE_NAME)
+            - -host-root
+            - /proc/1/root
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            {{- range $key, $value := $profile.env }}
+            {{- if eq $key "NODE_NAME" }}{{ fail "agent profile env.NODE_NAME is set by the downward API" }}{{ end }}
+            - name: {{ $key | quote }}
+              value: {{ $value | quote }}
+            {{- end }}
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          resources:
+            {{- toYaml $.Values.agent.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/powertelemetry/config
+              readOnly: true
+            - name: tls
+              mountPath: /etc/powertelemetry/tls
+              readOnly: true
+            - name: sys
+              mountPath: /sys
+              readOnly: false
+            {{- range $i, $device := $profile.devices }}
+            - name: device-{{ $i }}
+              mountPath: {{ required "each agent profile device requires mountPath" $device.mountPath | quote }}
+              readOnly: {{ $device.readOnly | default false }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $.Release.Name }}-agent
+            items:
+              - key: agent.yaml
+                path: agent.yaml
+        - name: tls
+          secret:
+            secretName: {{ $.Release.Name }}-agent-tls
+            defaultMode: 0400
+        - name: sys
+          hostPath:
+            path: /sys
+            type: Directory
+        {{- range $i, $device := $profile.devices }}
+        - name: device-{{ $i }}
+          hostPath:
+            path: {{ required "each agent profile device requires hostPath" $device.hostPath | quote }}
+            type: {{ required "each agent profile device requires type" $device.type | quote }}
+        {{- end }}
+{{- end }}

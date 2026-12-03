@@ -3,7 +3,7 @@ package storage
 import (
 	"time"
 
-	"github.com/eWloYW8/Telemetry/config"
+	"github.com/eWloYW8/PowerTelemetry/config"
 )
 
 type Module struct {
@@ -15,9 +15,12 @@ type Module struct {
 const defaultInterval = 5 * time.Second
 
 func New(intervals config.ReportConfig) *Module {
-	collector := NewCollector()
+	return NewWithHostRoot(intervals, "")
+}
+
+func NewWithHostRoot(intervals config.ReportConfig, hostRoot string) *Module {
 	return &Module{
-		collector:  collector,
+		collector:  newCollector(hostRoot),
 		controller: NewController(),
 		intervals:  intervals,
 	}

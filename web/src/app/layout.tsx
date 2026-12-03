@@ -15,7 +15,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Telemetry Dashboard",
+  title: "PowerTelemetry Dashboard",
   description: "Node monitoring and control panel",
 };
 

@@ -1,6 +1,6 @@
 package infiniband
 
-import infinibandpb "github.com/eWloYW8/Telemetry/agent/modules/infiniband/pb"
+import infinibandpb "github.com/eWloYW8/PowerTelemetry/agent/modules/infiniband/pb"
 
 func toPBModuleRegistration(v *Registration) *infinibandpb.ModuleRegistration {
 	if v == nil {

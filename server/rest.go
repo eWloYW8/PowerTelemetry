@@ -7,17 +7,18 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"google.golang.org/protobuf/proto"
 
-	cpupb "github.com/eWloYW8/Telemetry/agent/modules/cpu/pb"
-	gpupb "github.com/eWloYW8/Telemetry/agent/modules/gpu/pb"
-	processpb "github.com/eWloYW8/Telemetry/agent/modules/process/pb"
-	"github.com/eWloYW8/Telemetry/api"
-	pb "github.com/eWloYW8/Telemetry/api/pb"
+	cpupb "github.com/eWloYW8/PowerTelemetry/agent/modules/cpu/pb"
+	gpupb "github.com/eWloYW8/PowerTelemetry/agent/modules/gpu/pb"
+	processpb "github.com/eWloYW8/PowerTelemetry/agent/modules/process/pb"
+	"github.com/eWloYW8/PowerTelemetry/api"
+	pb "github.com/eWloYW8/PowerTelemetry/api/pb"
 )
 
 const maxProtoPayloadBytes = 1 << 20
@@ -25,6 +26,9 @@ const maxProtoPayloadBytes = 1 << 20
 func (s *Server) newRouter() http.Handler {
 	r := chi.NewRouter()
 	r.Use(s.httpLogMiddleware)
+	if s.cfg.LocalHTTPOnly {
+		r.Use(requireLocalHTTP)
+	}
 	uiStatic := s.newUIStaticHandler()
 
 	r.Get("/api/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -47,6 +51,35 @@ func (s *Server) newRouter() http.Handler {
 	r.Handle("/*", uiStatic)
 
 	return r
+}
+
+func requireLocalHTTP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authority, err := url.Parse("http://" + r.Host)
+		if err != nil || authority.Host != r.Host {
+			http.Error(w, "loopback host required", http.StatusForbidden)
+			return
+		}
+		hostname := strings.ToLower(authority.Hostname())
+		if hostname != "localhost" && !net.ParseIP(hostname).IsLoopback() {
+			http.Error(w, "loopback host required", http.StatusForbidden)
+			return
+		}
+		if origins := r.Header.Values("Origin"); len(origins) > 0 {
+			origin := strings.ToLower(origins[0])
+			expected := "http://" + strings.ToLower(r.Host)
+			if port := authority.Port(); port == "" || port == "80" {
+				// Browsers omit the default HTTP port from the serialized origin.
+				expected = strings.TrimSuffix(expected, ":80")
+				origin = strings.TrimSuffix(origin, ":80")
+			}
+			if len(origins) != 1 || origin != expected {
+				http.Error(w, "same HTTP origin required", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type httpStatusRecorder struct {

@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-server
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "powertelemetry.serverLabels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # Node sessions are held in memory by the single server.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "powertelemetry.serverLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "powertelemetry.serverLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include "powertelemetry.serverConfig" . | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      nodeSelector:
+        kubernetes.io/os: linux
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              {{- required "server.nodeSelectorTerms must select a server node" .Values.server.nodeSelectorTerms | toYaml | nindent 14 }}
+      tolerations:
+        - operator: Exists
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: {{ printf "%s:%v" (default .Values.image.serverRepository .Values.image.repository) .Values.image.tag | quote }}
+          {{- with .Values.image.pullPolicy }}
+          imagePullPolicy: {{ . }}
+          {{- end }}
+          command: ["/usr/local/bin/powertelemetry-server"]
+          args: ["-config", "/etc/powertelemetry/config/server.yaml"]
+          ports:
+            - name: grpc
+              containerPort: 9443
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/powertelemetry/config
+              readOnly: true
+            - name: tls
+              mountPath: /etc/powertelemetry/tls
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}-server
+        - name: tls
+          secret:
+            secretName: {{ .Release.Name }}-server-tls
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-server
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "powertelemetry.serverLabels" . | nindent 4 }}
+  ports:
+    - name: grpc
+      port: 9443
+      targetPort: grpc

@@ -1,6 +1,6 @@
 package cpu
 
-import "github.com/eWloYW8/Telemetry/api"
+import "github.com/eWloYW8/PowerTelemetry/api"
 
 const (
 	CategoryUltra  api.MetricCategory = "cpu_ultra_fast"

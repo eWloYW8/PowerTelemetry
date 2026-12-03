@@ -1,0 +1,68 @@
+{{- if .Values.tls.certManager }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ .Release.Name }}-bootstrap
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Release.Name }}-ca
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  secretName: {{ .Release.Name }}-ca
+  isCA: true
+  commonName: {{ .Release.Name }}-ca
+  subject:
+    organizations: [PowerTelemetry]
+  duration: 87600h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  usages: ["cert sign", "crl sign"]
+  issuerRef:
+    name: {{ .Release.Name }}-bootstrap
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ .Release.Name }}-issuer
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  ca:
+    secretName: {{ .Release.Name }}-ca
+{{- range $role := list "server" "agent" }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $.Release.Name }}-{{ $role }}
+  namespace: {{ $.Release.Namespace | quote }}
+spec:
+  secretName: {{ $.Release.Name }}-{{ $role }}-tls
+  commonName: {{ $.Release.Name }}-{{ $role }}
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  {{- if eq $role "server" }}
+  dnsNames:
+    - {{ $.Release.Name }}-server
+    - {{ $.Release.Name }}-server.{{ $.Release.Namespace }}
+    - {{ $.Release.Name }}-server.{{ $.Release.Namespace }}.svc
+  usages: ["digital signature", "server auth"]
+  {{- else }}
+  usages: ["digital signature", "client auth"]
+  {{- end }}
+  issuerRef:
+    name: {{ $.Release.Name }}-issuer
+    kind: Issuer
+{{- end }}
+{{- end }}

@@ -86,8 +86,8 @@ jobs:
           echo "Version: ${VERSION}"
 
           BINARIES=(
-            "telemetry-server:./cmd/telemetry-server"
-            "telemetry-agent:./cmd/telemetry-agent"
+            "powertelemetry-server:./cmd/powertelemetry-server"
+            "powertelemetry-agent:./cmd/powertelemetry-agent"
           )
 
           TARGETS=(

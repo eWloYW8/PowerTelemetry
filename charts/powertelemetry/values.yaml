@@ -1,0 +1,76 @@
+image:
+  serverRepository: ghcr.io/ewloyw8/powertelemetry-server
+  agentRepository: ghcr.io/ewloyw8/powertelemetry-agent
+  # Set repository to use one combined image for both workloads.
+  repository: ""
+  tag: latest
+  # Empty uses the Kubernetes default for the selected tag.
+  pullPolicy: ""
+  pullSecrets: []
+
+# Set to false to supply <release>-server-tls and <release>-agent-tls Secrets.
+tls:
+  certManager: true
+
+server:
+  resources: {}
+  # The terms are ORed. Both current and legacy control-plane labels are supported.
+  nodeSelectorTerms:
+    - matchExpressions:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+    - matchExpressions:
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+  config:
+    command_timeout: 15s
+    log:
+      level: info
+      format: json
+
+agent:
+  resources: {}
+  # Each Linux node runs the first matching profile, or a generic agent.
+  # Helm replaces this list when overridden; include every desired profile.
+  # Set profiles: [] to use the generic agent on every Linux node.
+  profiles:
+    - name: nvidia
+      matchLabel:
+        key: nvidia.com/gpu.present
+        value: "true"
+      # Set to "" if the default container runtime already provides NVML.
+      runtimeClassName: nvidia
+      env:
+        NVIDIA_VISIBLE_DEVICES: all
+        NVIDIA_DRIVER_CAPABILITIES: utility
+      devices: []
+    # Example for sites that expose an additional device on specific nodes.
+    # - name: rdma
+    #   matchLabel:
+    #     key: hardware.example.com/rdma
+    #     value: "true"
+    #   devices:
+    #     - hostPath: /dev/infiniband/uverbs0
+    #       type: CharDevice
+    #       mountPath: /dev/infiniband/uverbs0
+    #       readOnly: true
+  config:
+    reconnect_backoff: 3s
+    control_timeout: 10s
+    log:
+      level: info
+      format: json
+    report:
+      heartbeat: 2s
+      batch_flush: 100ms
+      max_per_batch: 64
+      intervals:
+        cpu_ultra_fast: 100ms
+        cpu_medium: 1s
+        gpu_fast: 100ms
+        amdgpu_fast: 100ms
+        memory: 1s
+        storage: 5s
+        network: 5s
+        infiniband: 5s
+        process: 5s

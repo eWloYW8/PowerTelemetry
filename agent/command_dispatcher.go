@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	control "github.com/eWloYW8/Telemetry/agent/executor"
-	"github.com/eWloYW8/Telemetry/api"
+	control "github.com/eWloYW8/PowerTelemetry/agent/executor"
+	"github.com/eWloYW8/PowerTelemetry/api"
 )
 
 type commandDispatcher struct {

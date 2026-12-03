@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package telemetry.module.storage.v1;
 
-option go_package = "github.com/eWloYW8/Telemetry/agent/modules/storage/pb;storagepb";
+option go_package = "github.com/eWloYW8/PowerTelemetry/agent/modules/storage/pb;storagepb";
 
 message CollectorSpec {
   string category = 1;

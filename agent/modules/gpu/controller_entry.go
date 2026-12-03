@@ -3,9 +3,9 @@ package gpu
 import (
 	"fmt"
 
-	"github.com/eWloYW8/Telemetry/agent/modules"
-	gpupb "github.com/eWloYW8/Telemetry/agent/modules/gpu/pb"
-	"github.com/eWloYW8/Telemetry/api"
+	"github.com/eWloYW8/PowerTelemetry/agent/modules"
+	gpupb "github.com/eWloYW8/PowerTelemetry/agent/modules/gpu/pb"
+	"github.com/eWloYW8/PowerTelemetry/api"
 )
 
 func (m *Module) ControllerEntries() []modules.ControllerEntry {

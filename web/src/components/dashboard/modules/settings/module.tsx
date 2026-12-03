@@ -208,9 +208,9 @@ export function SettingsModuleView({
 
         <div className="space-y-2 border-t border-[var(--telemetry-border-subtle)] pt-4">
           <Button size="sm" variant="outline" asChild>
-            <a href="https://github.com/eWloYW8/Telemetry" target="_blank" rel="noreferrer">
+            <a href="https://github.com/eWloYW8/PowerTelemetry" target="_blank" rel="noreferrer">
               <GitHubSimpleIcon className="h-4 w-4" />
-              View Telemetry on GitHub
+              View PowerTelemetry on GitHub
             </a>
           </Button>
         </div>

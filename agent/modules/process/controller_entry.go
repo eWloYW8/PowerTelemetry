@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"syscall"
 
-	"github.com/eWloYW8/Telemetry/agent/modules"
-	processpb "github.com/eWloYW8/Telemetry/agent/modules/process/pb"
-	"github.com/eWloYW8/Telemetry/api"
+	"github.com/eWloYW8/PowerTelemetry/agent/modules"
+	processpb "github.com/eWloYW8/PowerTelemetry/agent/modules/process/pb"
+	"github.com/eWloYW8/PowerTelemetry/api"
 )
 
 func (m *Module) ControllerEntries() []modules.ControllerEntry {

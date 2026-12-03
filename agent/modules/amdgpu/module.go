@@ -3,7 +3,7 @@ package amdgpu
 import (
 	"time"
 
-	"github.com/eWloYW8/Telemetry/config"
+	"github.com/eWloYW8/PowerTelemetry/config"
 )
 
 type Module struct {
@@ -15,7 +15,11 @@ type Module struct {
 const defaultFastInterval = 100 * time.Millisecond
 
 func New(intervals config.ReportConfig) (*Module, error) {
-	collector, err := NewCollector()
+	return NewWithHostRoot(intervals, "")
+}
+
+func NewWithHostRoot(intervals config.ReportConfig, hostRoot string) (*Module, error) {
+	collector, err := newCollector(hostRoot)
 	if collector == nil {
 		collector = &Collector{}
 	}
@@ -24,6 +28,10 @@ func New(intervals config.ReportConfig) (*Module, error) {
 		controller: NewController(collector),
 		intervals:  intervals,
 	}, err
+}
+
+func NewCollector() (*Collector, error) {
+	return newCollector("")
 }
 
 func (m *Module) Registration() any {

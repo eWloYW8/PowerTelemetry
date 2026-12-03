@@ -1,6 +1,6 @@
 package amdgpu
 
-import gpupb "github.com/eWloYW8/Telemetry/agent/modules/gpu/pb"
+import gpupb "github.com/eWloYW8/PowerTelemetry/agent/modules/gpu/pb"
 
 // AMD GPU reuses the `gpu` proto messages on the wire; the module is
 // distinguished by its registration name and metric category strings.

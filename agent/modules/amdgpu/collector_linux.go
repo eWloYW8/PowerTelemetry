@@ -25,8 +25,8 @@ type Collector struct {
 	lockStates map[int]lockClockState
 }
 
-func NewCollector() (*Collector, error) {
-	devices, err := discoverDevices()
+func newCollector(hostRoot string) (*Collector, error) {
+	devices, err := discoverDevices(hostRoot)
 	if err != nil {
 		return &Collector{enabled: false}, err
 	}

@@ -27,7 +27,7 @@ type deviceInfo struct {
 	mclkDPM        []uint32
 }
 
-func discoverDevices() ([]*deviceInfo, error) {
+func discoverDevices(hostRoot string) ([]*deviceInfo, error) {
 	const drmRoot = "/sys/class/drm"
 	entries, err := os.ReadDir(drmRoot)
 	if err != nil {
@@ -65,7 +65,7 @@ func discoverDevices() ([]*deviceInfo, error) {
 			pciAddr: filepath.Base(resolved),
 			devPath: resolved,
 		}
-		populateStatic(info)
+		populateStatic(info, hostRoot)
 		found = append(found, info)
 	}
 
@@ -76,7 +76,7 @@ func discoverDevices() ([]*deviceInfo, error) {
 	return found, nil
 }
 
-func populateStatic(info *deviceInfo) {
+func populateStatic(info *deviceInfo, hostRoot string) {
 	// VRAM total
 	if v, err := readUint(filepath.Join(info.devPath, "mem_info_vram_total")); err == nil {
 		info.vramTotalBytes = v
@@ -109,7 +109,7 @@ func populateStatic(info *deviceInfo) {
 
 	// Name: prefer udev's resolved ID_MODEL_FROM_DATABASE (populated from
 	// systemd-hwdb), falling back to a PCI-derived hex label.
-	if n := udevModelFromDatabase(info.pciAddr); n != "" {
+	if n := udevModelFromDatabase(info.pciAddr, hostRoot); n != "" {
 		info.name = n
 		return
 	}
@@ -121,10 +121,10 @@ func populateStatic(info *deviceInfo) {
 
 // udevModelFromDatabase reads the resolved marketing name that systemd-hwdb
 // populated for this PCI device. Returns empty string on any failure.
-func udevModelFromDatabase(pciAddr string) string {
+func udevModelFromDatabase(pciAddr, hostRoot string) string {
 	// /run/udev/data/+pci:0000:83:00.0 contains lines like
 	//   E:ID_MODEL_FROM_DATABASE=Navi 48 [Radeon AI PRO R9700]
-	data, err := os.ReadFile("/run/udev/data/+pci:" + pciAddr)
+	data, err := os.ReadFile(filepath.Join(hostRoot, "/run/udev/data/+pci:"+pciAddr))
 	if err != nil {
 		return ""
 	}

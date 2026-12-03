@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package telemetry.module.cpu.v1;
 
-option go_package = "github.com/eWloYW8/Telemetry/agent/modules/cpu/pb;cpupb";
+option go_package = "github.com/eWloYW8/PowerTelemetry/agent/modules/cpu/pb;cpupb";
 
 message CollectorSpec {
   string category = 1;

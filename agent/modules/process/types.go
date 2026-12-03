@@ -1,6 +1,6 @@
 package process
 
-import "github.com/eWloYW8/Telemetry/api"
+import "github.com/eWloYW8/PowerTelemetry/api"
 
 const (
 	Category             api.MetricCategory = "process"

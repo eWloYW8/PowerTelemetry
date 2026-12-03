@@ -1,14 +1,14 @@
 package api
 
 import (
-	cpupb "github.com/eWloYW8/Telemetry/agent/modules/cpu/pb"
-	gpupb "github.com/eWloYW8/Telemetry/agent/modules/gpu/pb"
-	infinibandpb "github.com/eWloYW8/Telemetry/agent/modules/infiniband/pb"
-	memorypb "github.com/eWloYW8/Telemetry/agent/modules/memory/pb"
-	networkpb "github.com/eWloYW8/Telemetry/agent/modules/network/pb"
-	processpb "github.com/eWloYW8/Telemetry/agent/modules/process/pb"
-	storagepb "github.com/eWloYW8/Telemetry/agent/modules/storage/pb"
-	transportpb "github.com/eWloYW8/Telemetry/api/pb"
+	cpupb "github.com/eWloYW8/PowerTelemetry/agent/modules/cpu/pb"
+	gpupb "github.com/eWloYW8/PowerTelemetry/agent/modules/gpu/pb"
+	infinibandpb "github.com/eWloYW8/PowerTelemetry/agent/modules/infiniband/pb"
+	memorypb "github.com/eWloYW8/PowerTelemetry/agent/modules/memory/pb"
+	networkpb "github.com/eWloYW8/PowerTelemetry/agent/modules/network/pb"
+	processpb "github.com/eWloYW8/PowerTelemetry/agent/modules/process/pb"
+	storagepb "github.com/eWloYW8/PowerTelemetry/agent/modules/storage/pb"
+	transportpb "github.com/eWloYW8/PowerTelemetry/api/pb"
 )
 
 const (

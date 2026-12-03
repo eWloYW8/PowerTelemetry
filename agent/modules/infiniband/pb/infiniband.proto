@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package telemetry.module.infiniband.v1;
 
-option go_package = "github.com/eWloYW8/Telemetry/agent/modules/infiniband/pb;infinibandpb";
+option go_package = "github.com/eWloYW8/PowerTelemetry/agent/modules/infiniband/pb;infinibandpb";
 
 message CollectorSpec {
   string category = 1;

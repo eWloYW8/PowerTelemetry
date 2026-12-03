@@ -23,6 +23,7 @@ type LogConfig struct {
 type ServerConfig struct {
 	GRPCListen        string        `yaml:"grpc_listen"`
 	HTTPListen        string        `yaml:"http_listen"`
+	LocalHTTPOnly     bool          `yaml:"local_http_only"`
 	Retention         time.Duration `yaml:"retention"`
 	MaxSamplesPerNode int           `yaml:"max_samples_per_node"`
 	IngestQueueSize   int           `yaml:"ingest_queue_size"`
@@ -37,6 +38,7 @@ type ServerConfig struct {
 
 type AgentConfig struct {
 	NodeID           string        `yaml:"node_id"`
+	HostRoot         string        `yaml:"host_root"`
 	ServerAddress    string        `yaml:"server_address"`
 	ReconnectBackoff time.Duration `yaml:"reconnect_backoff"`
 	SendQueueSize    int           `yaml:"send_queue_size"`

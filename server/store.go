@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/eWloYW8/Telemetry/api"
+	"github.com/eWloYW8/PowerTelemetry/api"
 )
 
 type nodeBuffer struct {

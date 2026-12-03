@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/eWloYW8/Telemetry/api"
+	"github.com/eWloYW8/PowerTelemetry/api"
 )
 
 type CollectorFunc func(at time.Time) (api.MetricSample, error)

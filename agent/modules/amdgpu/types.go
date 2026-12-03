@@ -1,6 +1,6 @@
 package amdgpu
 
-import "github.com/eWloYW8/Telemetry/api"
+import "github.com/eWloYW8/PowerTelemetry/api"
 
 const (
 	CategoryFast api.MetricCategory = "amdgpu_fast"

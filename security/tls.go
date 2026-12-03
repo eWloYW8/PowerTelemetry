@@ -6,10 +6,23 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eWloYW8/Telemetry/config"
+	"github.com/eWloYW8/PowerTelemetry/config"
 )
 
 func LoadServerTLSConfig(cfg config.TLSConfig) (*tls.Config, error) {
+	initial, err := readServerTLSConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	// Read the current certificate and CA bundle for each new connection,
+	// including after a mounted Secret is replaced.
+	initial.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+		return readServerTLSConfig(cfg)
+	}
+	return initial, nil
+}
+
+func readServerTLSConfig(cfg config.TLSConfig) (*tls.Config, error) {
 	if cfg.CAFile == "" || cfg.CertFile == "" || cfg.KeyFile == "" {
 		return nil, fmt.Errorf("server tls requires ca_file/cert_file/key_file")
 	}
@@ -30,10 +43,12 @@ func LoadServerTLSConfig(cfg config.TLSConfig) (*tls.Config, error) {
 	}
 
 	return &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{cert},
-		ClientAuth:   tls.RequireAndVerifyClientCert,
-		ClientCAs:    pool,
+		MinVersion:             tls.VersionTLS13,
+		NextProtos:             []string{"h2"},
+		SessionTicketsDisabled: true, // Reauthenticate both peers after credential rotation.
+		Certificates:           []tls.Certificate{cert},
+		ClientAuth:             tls.RequireAndVerifyClientCert,
+		ClientCAs:              pool,
 	}, nil
 }
 

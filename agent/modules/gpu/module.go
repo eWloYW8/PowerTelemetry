@@ -3,7 +3,7 @@ package gpu
 import (
 	"time"
 
-	"github.com/eWloYW8/Telemetry/config"
+	"github.com/eWloYW8/PowerTelemetry/config"
 )
 
 type Module struct {

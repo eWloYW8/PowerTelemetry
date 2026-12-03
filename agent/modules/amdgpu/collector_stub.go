@@ -4,7 +4,7 @@ package amdgpu
 
 type Collector struct{}
 
-func NewCollector() (*Collector, error) {
+func newCollector(hostRoot string) (*Collector, error) {
 	return &Collector{}, nil
 }
 

@@ -17,10 +17,10 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 
-	"github.com/eWloYW8/Telemetry/api"
-	pb "github.com/eWloYW8/Telemetry/api/pb"
-	"github.com/eWloYW8/Telemetry/config"
-	"github.com/eWloYW8/Telemetry/security"
+	"github.com/eWloYW8/PowerTelemetry/api"
+	pb "github.com/eWloYW8/PowerTelemetry/api/pb"
+	"github.com/eWloYW8/PowerTelemetry/config"
+	"github.com/eWloYW8/PowerTelemetry/security"
 )
 
 type nodeSession struct {
@@ -123,7 +123,9 @@ func (s *Server) Run(ctx context.Context) error {
 	case <-ctx.Done():
 		txCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		s.grpcServer.GracefulStop()
+		// Telemetry streams live for the agent's lifetime. Closing them lets
+		// agents reconnect and prevents them from blocking server shutdown.
+		s.grpcServer.Stop()
 		_ = s.httpServer.Shutdown(txCtx)
 		return ctx.Err()
 	case err := <-errCh:
@@ -172,7 +174,7 @@ func (s *Server) StreamTelemetry(stream pb.TelemetryService_StreamTelemetryServe
 	if snapshot, err := s.store.GetNodeSnapshot(nodeID); err == nil {
 		s.wsHub.PublishNodeSnapshot(toPBNodeSnapshot(snapshot))
 	}
-	defer s.unregisterSession(nodeID)
+	defer s.unregisterSession(session)
 
 	if err := stream.Send(api.ToPBServerMessage(&api.ServerMessage{
 		Kind: api.MessageKindAck,
@@ -280,10 +282,14 @@ func (s *Server) registerSession(session *nodeSession) {
 	}
 }
 
-func (s *Server) unregisterSession(nodeID string) {
+func (s *Server) unregisterSession(session *nodeSession) {
 	s.sessionsMu.Lock()
+	defer s.sessionsMu.Unlock()
+	nodeID := session.nodeID
+	if s.sessions[nodeID] != session {
+		return
+	}
 	delete(s.sessions, nodeID)
-	s.sessionsMu.Unlock()
 	s.failPendingByNode(nodeID)
 	s.store.SetNodeConnected(nodeID, false)
 	if snapshot, err := s.store.GetNodeSnapshot(nodeID); err == nil {

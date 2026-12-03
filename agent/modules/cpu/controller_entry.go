@@ -3,9 +3,9 @@ package cpu
 import (
 	"fmt"
 
-	"github.com/eWloYW8/Telemetry/agent/modules"
-	cpupb "github.com/eWloYW8/Telemetry/agent/modules/cpu/pb"
-	"github.com/eWloYW8/Telemetry/api"
+	"github.com/eWloYW8/PowerTelemetry/agent/modules"
+	cpupb "github.com/eWloYW8/PowerTelemetry/agent/modules/cpu/pb"
+	"github.com/eWloYW8/PowerTelemetry/api"
 )
 
 func (m *Module) ControllerEntries() []modules.ControllerEntry {

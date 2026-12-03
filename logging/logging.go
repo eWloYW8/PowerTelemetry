@@ -8,7 +8,7 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/eWloYW8/Telemetry/config"
+	"github.com/eWloYW8/PowerTelemetry/config"
 )
 
 func New(cfg config.LogConfig, component string) zerolog.Logger {

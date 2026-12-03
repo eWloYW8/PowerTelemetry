@@ -1,10 +1,10 @@
 .PHONY: run-server run-agent fmt test proto ui-build ui-install
 
 run-server:
-	go run ./cmd/telemetry-server -config configs/server.yaml
+	go run ./cmd/powertelemetry-server -config configs/server.yaml
 
 run-agent:
-	go run ./cmd/telemetry-agent -config configs/agent.yaml
+	go run ./cmd/powertelemetry-agent -config configs/agent.yaml
 
 fmt:
 	gofmt -w $(shell find . -name '*.go')

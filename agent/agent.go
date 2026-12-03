@@ -14,21 +14,21 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
-	"github.com/eWloYW8/Telemetry/agent/collectors"
-	control "github.com/eWloYW8/Telemetry/agent/executor"
-	"github.com/eWloYW8/Telemetry/agent/modules"
-	amdgpuModule "github.com/eWloYW8/Telemetry/agent/modules/amdgpu"
-	cpuModule "github.com/eWloYW8/Telemetry/agent/modules/cpu"
-	gpuModule "github.com/eWloYW8/Telemetry/agent/modules/gpu"
-	infinibandModule "github.com/eWloYW8/Telemetry/agent/modules/infiniband"
-	memoryModule "github.com/eWloYW8/Telemetry/agent/modules/memory"
-	networkModule "github.com/eWloYW8/Telemetry/agent/modules/network"
-	processModule "github.com/eWloYW8/Telemetry/agent/modules/process"
-	storageModule "github.com/eWloYW8/Telemetry/agent/modules/storage"
-	"github.com/eWloYW8/Telemetry/api"
-	pb "github.com/eWloYW8/Telemetry/api/pb"
-	"github.com/eWloYW8/Telemetry/config"
-	"github.com/eWloYW8/Telemetry/security"
+	"github.com/eWloYW8/PowerTelemetry/agent/collectors"
+	control "github.com/eWloYW8/PowerTelemetry/agent/executor"
+	"github.com/eWloYW8/PowerTelemetry/agent/modules"
+	amdgpuModule "github.com/eWloYW8/PowerTelemetry/agent/modules/amdgpu"
+	cpuModule "github.com/eWloYW8/PowerTelemetry/agent/modules/cpu"
+	gpuModule "github.com/eWloYW8/PowerTelemetry/agent/modules/gpu"
+	infinibandModule "github.com/eWloYW8/PowerTelemetry/agent/modules/infiniband"
+	memoryModule "github.com/eWloYW8/PowerTelemetry/agent/modules/memory"
+	networkModule "github.com/eWloYW8/PowerTelemetry/agent/modules/network"
+	processModule "github.com/eWloYW8/PowerTelemetry/agent/modules/process"
+	storageModule "github.com/eWloYW8/PowerTelemetry/agent/modules/storage"
+	"github.com/eWloYW8/PowerTelemetry/api"
+	pb "github.com/eWloYW8/PowerTelemetry/api/pb"
+	"github.com/eWloYW8/PowerTelemetry/config"
+	"github.com/eWloYW8/PowerTelemetry/security"
 )
 
 type Agent struct {
@@ -47,19 +47,29 @@ type Agent struct {
 	droppedMetrics atomic.Uint64
 }
 
-func New(cfg config.AgentConfig, logger zerolog.Logger) (*Agent, error) {
-	basicInfo, err := collectors.CollectBasicInfo()
+func collectNodeIdentity(cfg config.AgentConfig) (string, api.BasicInfo, error) {
+	basicInfo, err := collectors.CollectBasicInfoFromRoot(cfg.HostRoot)
 	if err != nil {
-		return nil, err
+		return "", basicInfo, err
 	}
 
 	nodeID := cfg.NodeID
+	if cfg.HostRoot != "" && nodeID != "" {
+		basicInfo.Hostname = nodeID
+	}
 	if nodeID == "" {
 		nodeID = basicInfo.Hostname
 	}
 	if nodeID == "" {
-		h, _ := os.Hostname()
-		nodeID = h
+		nodeID, _ = os.Hostname()
+	}
+	return nodeID, basicInfo, nil
+}
+
+func New(cfg config.AgentConfig, logger zerolog.Logger) (*Agent, error) {
+	nodeID, basicInfo, err := collectNodeIdentity(cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	cpuMod, err := cpuModule.New(cfg.Report)
@@ -70,7 +80,7 @@ func New(cfg config.AgentConfig, logger zerolog.Logger) (*Agent, error) {
 	if gpuErr != nil {
 		logger.Warn().Err(gpuErr).Msg("gpu collector init failed, continue without GPU")
 	}
-	amdgpuMod, amdgpuErr := amdgpuModule.New(cfg.Report)
+	amdgpuMod, amdgpuErr := amdgpuModule.NewWithHostRoot(cfg.Report, cfg.HostRoot)
 	if amdgpuErr != nil {
 		logger.Warn().Err(amdgpuErr).Msg("amdgpu collector init failed, continue without AMD GPU")
 	}
@@ -80,7 +90,7 @@ func New(cfg config.AgentConfig, logger zerolog.Logger) (*Agent, error) {
 		gpuMod,
 		amdgpuMod,
 		memoryModule.New(cfg.Report),
-		storageModule.New(cfg.Report),
+		storageModule.NewWithHostRoot(cfg.Report, cfg.HostRoot),
 		networkModule.New(cfg.Report),
 		infinibandModule.New(cfg.Report),
 		processModule.New(cfg.Report),
@@ -160,8 +170,13 @@ func (a *Agent) runOnce(ctx context.Context) error {
 	defer conn.Close()
 	a.log.Info().Str("server_addr", a.cfg.ServerAddress).Msg("connected to grpc server")
 
-	client := pb.NewTelemetryServiceClient(conn)
-	stream, err := client.StreamTelemetry(ctx)
+	return a.runStream(ctx, pb.NewTelemetryServiceClient(conn))
+}
+
+func (a *Agent) runStream(ctx context.Context, client pb.TelemetryServiceClient) error {
+	streamCtx, streamCancel := context.WithCancel(ctx)
+	defer streamCancel()
+	stream, err := client.StreamTelemetry(streamCtx)
 	if err != nil {
 		return fmt.Errorf("open stream: %w", err)
 	}
@@ -173,9 +188,6 @@ func (a *Agent) runOnce(ctx context.Context) error {
 		return fmt.Errorf("send registration: %w", err)
 	}
 	a.log.Info().Msg("registration sent")
-
-	streamCtx, streamCancel := context.WithCancel(ctx)
-	defer streamCancel()
 
 	var wg sync.WaitGroup
 	wg.Add(4)
@@ -208,14 +220,12 @@ func (a *Agent) runOnce(ctx context.Context) error {
 
 	select {
 	case <-ctx.Done():
-		streamCancel()
-		wg.Wait()
-		return ctx.Err()
-	case err := <-errCh:
-		streamCancel()
-		wg.Wait()
-		return err
+		err = ctx.Err()
+	case err = <-errCh:
 	}
+	streamCancel()
+	wg.Wait()
+	return err
 }
 
 func (a *Agent) reportDroppedMetrics(ctx context.Context) {

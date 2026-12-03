@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package telemetry.v1;
 
-option go_package = "github.com/eWloYW8/Telemetry/api/pb;pb";
+option go_package = "github.com/eWloYW8/PowerTelemetry/api/pb;pb";
 
 import "internal/agent/modules/cpu/pb/cpu.proto";
 import "internal/agent/modules/gpu/pb/gpu.proto";

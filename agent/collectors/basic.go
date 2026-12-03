@@ -4,14 +4,24 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 
-	"github.com/eWloYW8/Telemetry/api"
+	"github.com/eWloYW8/PowerTelemetry/api"
 )
 
 func CollectBasicInfo() (api.BasicInfo, error) {
+	return CollectBasicInfoFromRoot("")
+}
+
+func CollectBasicInfoFromRoot(hostRoot string) (api.BasicInfo, error) {
 	hostname, _ := os.Hostname()
+	if hostRoot != "" {
+		if host := readIdentityFile(hostRoot, "/etc/hostname"); host != "" {
+			hostname = host
+		}
+	}
 	kernel := ""
 	arch := ""
 	if out, err := exec.Command("uname", "-r").Output(); err == nil {
@@ -20,9 +30,9 @@ func CollectBasicInfo() (api.BasicInfo, error) {
 	if out, err := exec.Command("uname", "-m").Output(); err == nil {
 		arch = strings.TrimSpace(string(out))
 	}
-	machineID, _ := readTrimmed("/etc/machine-id")
+	machineID := readIdentityFile(hostRoot, "/etc/machine-id")
 	bootID, _ := readTrimmed("/proc/sys/kernel/random/boot_id")
-	osName := readOSPrettyName()
+	osName := readOSPrettyName(hostRoot)
 	model, _ := readTrimmed("/sys/class/dmi/id/product_name")
 	vendor, _ := readTrimmed("/sys/class/dmi/id/sys_vendor")
 
@@ -39,12 +49,33 @@ func CollectBasicInfo() (api.BasicInfo, error) {
 	}, nil
 }
 
-func readOSPrettyName() string {
-	b, err := os.ReadFile("/etc/os-release")
-	if err != nil {
-		return ""
+func readIdentityFile(hostRoot, name string) string {
+	// Some distributions use an absolute link for /etc/os-release or
+	// /etc/machine-id. Resolve those links relative to the node's root.
+	for links := 0; links < 40; links++ {
+		path := filepath.Join(hostRoot, name)
+		if hostRoot != "" {
+			if target, err := os.Readlink(path); err == nil {
+				if filepath.IsAbs(target) {
+					name = target
+				} else {
+					name = filepath.Join(filepath.Dir(name), target)
+				}
+				continue
+			}
+		}
+		content, _ := readTrimmed(path)
+		return content
 	}
-	for _, line := range strings.Split(string(b), "\n") {
+	return ""
+}
+
+func readOSPrettyName(hostRoot string) string {
+	release := readIdentityFile(hostRoot, "/etc/os-release")
+	if release == "" {
+		release = readIdentityFile(hostRoot, "/usr/lib/os-release")
+	}
+	for _, line := range strings.Split(release, "\n") {
 		if strings.HasPrefix(line, "PRETTY_NAME=") {
 			return strings.Trim(strings.TrimPrefix(line, "PRETTY_NAME="), "\"")
 		}

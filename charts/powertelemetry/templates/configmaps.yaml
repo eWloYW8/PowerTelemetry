@@ -1,0 +1,11 @@
+{{- range $component := list "agent" "server" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $.Release.Name }}-{{ $component }}
+  namespace: {{ $.Release.Namespace | quote }}
+data:
+  {{ $component }}.yaml: |
+    {{- include (printf "powertelemetry.%sConfig" $component) $ | nindent 4 }}
+{{- end }}

@@ -20,7 +20,8 @@ type staticDisk struct {
 }
 
 type Collector struct {
-	disks []staticDisk
+	hostRoot string
+	disks    []staticDisk
 }
 
 type diskIOCounters struct {
@@ -37,8 +38,13 @@ type mountInfo struct {
 }
 
 func NewCollector() *Collector {
+	return newCollector("")
+}
+
+func newCollector(hostRoot string) *Collector {
 	return &Collector{
-		disks: discoverStaticDisks(),
+		hostRoot: hostRoot,
+		disks:    discoverStaticDisks(hostRoot),
 	}
 }
 
@@ -59,11 +65,11 @@ func (c *Collector) StaticDisks() []StaticDiskInfo {
 }
 
 func (c *Collector) Collect() (*Metrics, error) {
-	ioCounters := readDiskStats()
+	ioCounters := readDiskStats(c.hostRoot)
 	out := &Metrics{Disks: make([]DiskMetrics, 0, len(c.disks))}
 	for _, d := range c.disks {
 		var st syscall.Statfs_t
-		if err := syscall.Statfs(d.mountpoint, &st); err != nil {
+		if err := syscall.Statfs(filepath.Join(c.hostRoot, d.mountpoint), &st); err != nil {
 			continue
 		}
 		free := st.Bavail * uint64(st.Bsize)
@@ -91,20 +97,24 @@ func (c *Collector) Collect() (*Metrics, error) {
 	return out, nil
 }
 
-func discoverStaticDisks() []staticDisk {
-	mounts, err := readMounts()
+func discoverStaticDisks(hostRoot string) []staticDisk {
+	mountTable := "/proc/mounts"
+	if hostRoot != "" {
+		mountTable = filepath.Join(hostRoot, "/proc/1/mounts")
+	}
+	mounts, err := readMounts(mountTable)
 	if err != nil {
 		return nil
 	}
-	diskstatsByDev := readDiskStatsNameByDev()
+	diskstatsByDev := readDiskStatsNameByDev(hostRoot)
 	out := make([]staticDisk, 0, len(mounts))
 	for _, m := range mounts {
 		var st syscall.Statfs_t
-		if err := syscall.Statfs(m.mountpoint, &st); err != nil {
+		if err := syscall.Statfs(filepath.Join(hostRoot, m.mountpoint), &st); err != nil {
 			continue
 		}
 		name := filepath.Base(m.device)
-		ioName := resolveDiskstatsName(m.device, diskstatsByDev)
+		ioName := resolveDiskstatsName(filepath.Join(hostRoot, m.device), diskstatsByDev)
 		if ioName == "" {
 			ioName = name
 		}
@@ -125,8 +135,8 @@ func discoverStaticDisks() []staticDisk {
 	return out
 }
 
-func readMounts() ([]mountInfo, error) {
-	f, err := os.Open("/proc/mounts")
+func readMounts(mountTable string) ([]mountInfo, error) {
+	f, err := os.Open(mountTable)
 	if err != nil {
 		return nil, err
 	}
@@ -139,13 +149,14 @@ func readMounts() ([]mountInfo, error) {
 
 	seen := make(map[string]struct{})
 	out := make([]mountInfo, 0, 16)
+	unescape := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
 		if len(fields) < 3 {
 			continue
 		}
-		device, mountpoint, fsType := fields[0], fields[1], fields[2]
+		device, mountpoint, fsType := unescape.Replace(fields[0]), unescape.Replace(fields[1]), fields[2]
 		if _, skip := ignoreFS[fsType]; skip {
 			continue
 		}
@@ -161,8 +172,8 @@ func readMounts() ([]mountInfo, error) {
 	return out, scanner.Err()
 }
 
-func readDiskStats() map[string]diskIOCounters {
-	b, err := os.ReadFile("/proc/diskstats")
+func readDiskStats(hostRoot string) map[string]diskIOCounters {
+	b, err := os.ReadFile(filepath.Join(hostRoot, "/proc/diskstats"))
 	if err != nil {
 		return map[string]diskIOCounters{}
 	}
@@ -195,8 +206,8 @@ type diskDevKey struct {
 	minor uint32
 }
 
-func readDiskStatsNameByDev() map[diskDevKey]string {
-	b, err := os.ReadFile("/proc/diskstats")
+func readDiskStatsNameByDev(hostRoot string) map[diskDevKey]string {
+	b, err := os.ReadFile(filepath.Join(hostRoot, "/proc/diskstats"))
 	if err != nil {
 		return map[diskDevKey]string{}
 	}
