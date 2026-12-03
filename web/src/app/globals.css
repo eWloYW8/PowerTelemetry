@@ -155,10 +155,18 @@
   --telemetry-row-hover: oklch(0.31 0.018 250 / 85%);
 }
 
-.dark *,
+.dark *:not(:where([role="slider"], [data-slot="slider-marker"], .telemetry-status-dot)),
 .dark *::before,
 .dark *::after {
   border-radius: 0;
+}
+
+.dark [data-slot="slider-track"] {
+  background-color: #58697a;
+}
+
+.dark [data-slot="slider-range"] {
+  background-color: var(--color-slate-500);
 }
 
 .dark .telemetry-panel-header {

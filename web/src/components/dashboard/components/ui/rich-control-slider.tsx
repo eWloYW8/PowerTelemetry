@@ -448,8 +448,8 @@ export function RichControlSlider({
   const hasRange = values.length > 1;
   const showBadges = showValueBadges;
   const thumbTone = (index: number) => {
-    if (hasRange && index === 0) return "bg-blue-500 ring-blue-200";
-    return "bg-red-500 ring-red-200";
+    if (hasRange && index === 0) return "bg-blue-500 ring-blue-200 dark:ring-blue-900";
+    return "bg-red-500 ring-red-200 dark:ring-red-900";
   };
   const thumbTextTone = (index: number) => {
     if (hasRange && index === 0) return "text-blue-700 dark:text-blue-300";
@@ -532,6 +532,7 @@ export function RichControlSlider({
       <div className="absolute inset-y-0 left-3 right-3">
       <div
         ref={trackRef}
+        data-slot="slider-track"
         className={cn(
           "absolute w-full h-2 bg-gray-200 rounded-full top-1/2 -translate-y-1/2",
           disabled && "opacity-60",
@@ -545,7 +546,7 @@ export function RichControlSlider({
       {minorTicks.map((tick) => (
         <div
           key={`minor-${tick}`}
-          className="absolute w-px h-1.5 bg-gray-300 -translate-x-1/2 -translate-y-1/2"
+          className="absolute w-px h-1.5 bg-gray-300 dark:bg-slate-500 -translate-x-1/2 -translate-y-1/2"
           style={{ left: `${toPercent(tick)}%`, top: "50%" }}
         />
       ))}
@@ -553,21 +554,22 @@ export function RichControlSlider({
       {majorTicks.map((tick, index) => (
         <div
           key={`major-${tick}`}
-          className="absolute w-px h-2 bg-gray-400 -translate-x-1/2 -translate-y-1/2"
+          className="absolute w-px h-2 bg-gray-400 dark:bg-slate-400 -translate-x-1/2 -translate-y-1/2"
           style={{ left: `${toPercent(tick)}%`, top: "50%" }}
         >
           {index === 0 ||
           index === majorTicks.length - 1 ||
           (!onlyShowBoundaryTickLabels &&
             (majorTicks.length <= 14 || index % majorLabelStride === 0)) ? (
-            <div className="absolute -top-5 -translate-x-1/2 text-[10px] text-gray-500">{renderTick(tick)}</div>
+            <div className="absolute -top-5 -translate-x-1/2 text-[10px] text-gray-500 dark:text-slate-400">{renderTick(tick)}</div>
           ) : null}
         </div>
       ))}
 
       {hasCurrentMarker ? (
         <div
-          className="absolute w-4 h-4 bg-yellow-500 rounded-full -translate-x-1/2 -translate-y-1/2 ring-[3px] ring-yellow-200 pointer-events-none"
+          data-slot="slider-marker"
+          className="absolute w-4 h-4 bg-yellow-500 rounded-full -translate-x-1/2 -translate-y-1/2 ring-[3px] ring-yellow-200 dark:ring-yellow-900 pointer-events-none"
           style={{ left: `${currentDisplayPercent ?? currentTargetPercent ?? 0}%`, top: "50%" }}
         >
           {showBadges && !shouldHideCurrentLabel ? (
