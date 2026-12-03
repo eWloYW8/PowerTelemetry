@@ -102,7 +102,9 @@
 }
 
 .dark {
-  --background: oklch(0.178 0.012 255);
+  color-scheme: dark;
+  --telemetry-line-tint: 32%;
+  --background: #000;
   --foreground: oklch(0.962 0.005 248);
   --card: oklch(0.222 0.011 254);
   --card-foreground: oklch(0.962 0.005 248);
@@ -136,21 +138,35 @@
   --sidebar-border: oklch(0.372 0.015 252 / 70%);
   --sidebar-ring: oklch(0.63 0.07 248);
 
-  --telemetry-page-bg: linear-gradient(180deg, oklch(0.17 0.012 255) 0%, oklch(0.2 0.013 255) 100%);
-  --telemetry-surface: oklch(0.232 0.012 254 / 96%);
-  --telemetry-surface-soft: oklch(0.268 0.012 253 / 96%);
+  --telemetry-page-bg: #000;
+  --telemetry-surface: #0a1014;
+  --telemetry-surface-soft: #101b20;
   --telemetry-border: oklch(0.37 0.015 252 / 72%);
   --telemetry-border-strong: oklch(0.47 0.02 250 / 78%);
   --telemetry-border-subtle: oklch(0.34 0.014 252 / 62%);
   --telemetry-text: oklch(0.962 0.005 248);
   --telemetry-muted-fg: oklch(0.73 0.018 248);
-  --telemetry-accent: oklch(0.75 0.1 248);
-  --telemetry-accent-soft: oklch(0.31 0.02 250 / 94%);
+  --telemetry-accent: #65ebdd;
+  --telemetry-accent-soft: #103332;
   --telemetry-success: oklch(0.75 0.13 151);
   --telemetry-warning: oklch(0.8 0.12 84);
   --telemetry-danger: oklch(0.75 0.16 27);
   --telemetry-table-header: oklch(0.26 0.012 253 / 95%);
   --telemetry-row-hover: oklch(0.31 0.018 250 / 85%);
+}
+
+.dark *,
+.dark *::before,
+.dark *::after {
+  border-radius: 0;
+}
+
+.dark .telemetry-panel-header {
+  border-inline-start: 2px solid var(--telemetry-accent);
+}
+
+.dark .telemetry-title {
+  font-family: var(--font-mono);
 }
 
 @layer base {

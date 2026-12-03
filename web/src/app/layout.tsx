@@ -25,7 +25,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html:
+          "try { document.documentElement.classList.toggle('dark', localStorage.getItem('telemetry.theme') === 'dark') } catch {}",
+        }} />
+      </head>
       <body className={`${plexSans.variable} ${jetbrainsMono.variable} antialiased`}>{children}</body>
     </html>
   );

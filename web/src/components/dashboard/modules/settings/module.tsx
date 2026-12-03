@@ -51,6 +51,7 @@ export function SettingsModuleView({
   onSaveMinSampleIntervalMs,
   onSaveProcessMinSampleIntervalMs,
 }: SettingsModuleViewProps) {
+  const [darkTheme, setDarkTheme] = useState(false);
   const [perSeriesValue, setPerSeriesValue] = useState(String(historyLimits.perSeriesMaxPoints));
   const [totalValue, setTotalValue] = useState(String(historyLimits.totalMaxPoints));
   const [minSampleIntervalValue, setMinSampleIntervalValue] = useState(String(minSampleIntervalMs));
@@ -77,10 +78,21 @@ export function SettingsModuleView({
   }, [processMinSampleIntervalMs]);
 
   useEffect(() => {
+    setDarkTheme(document.documentElement.classList.contains("dark"));
     setRichSliderGradientEnabled(loadRichControlSliderGradientEnabled());
     setChartRenderMaxPointsValue(String(loadChartRenderMaxPoints()));
     setDashboardUpdateIntervalMsValue(String(loadDashboardUpdateIntervalMs()));
   }, []);
+
+  function applyTheme(dark: boolean) {
+    document.documentElement.classList.toggle("dark", dark);
+    setDarkTheme(dark);
+    try {
+      localStorage.setItem("telemetry.theme", dark ? "dark" : "light");
+    } catch {
+      // The selection still applies to this page when storage is unavailable.
+    }
+  }
 
   return (
     <Section
@@ -88,6 +100,18 @@ export function SettingsModuleView({
       icon={<Settings2 className="h-4 w-4" />}
     >
       <div className="space-y-4">
+        <div className="flex items-center gap-3 border-b border-[var(--telemetry-border-subtle)] pb-4 text-sm font-medium">
+          <label htmlFor="dashboard-theme">Theme</label>
+          <select
+            id="dashboard-theme"
+            className="rounded-md border border-input bg-background px-2 py-1.5"
+            value={darkTheme ? "dark" : "light"}
+            onChange={(event) => applyTheme(event.target.value === "dark")}
+          >
+            <option value="light">Light</option>
+            <option value="dark">Black</option>
+          </select>
+        </div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <label className="space-y-1">
             <div className="text-sm font-medium text-[var(--telemetry-text)]">Per Chart Max Points</div>
@@ -186,6 +210,7 @@ export function SettingsModuleView({
             size="sm"
             variant="outline"
             onClick={() => {
+              applyTheme(false);
               const defaults = normalizeHistoryLimitSettings(defaultHistoryLimits);
               setPerSeriesValue(String(defaults.perSeriesMaxPoints));
               setTotalValue(String(defaults.totalMaxPoints));
