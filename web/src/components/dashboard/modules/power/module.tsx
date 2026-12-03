@@ -10,10 +10,11 @@ import type { ChartLineDef, NodeRuntime } from "../../types";
 import { deltaRate, maxOr } from "../../utils/rates";
 import { clamp, formatKHz, formatNumber, formatPowerMicroW, formatPowerMilliW } from "../../utils/units";
 import type { HistoryMap } from "../../state/metric-history";
+import { compareNodeNames, nodeName } from "../../utils/node-name";
 import { amdgpuIndexesFromRegistration } from "../amdgpu/module";
 import { cpuPackageIDsFromRegistration } from "../cpu/module";
 import { gpuIndexesFromRegistration } from "../gpu/module";
-import { linePalette, moduleMeta, numField, sampledAtNs, strField } from "../shared/data";
+import { linePalette, moduleMeta, numField, sampledAtNs } from "../shared/data";
 import { useThrottledEmitter } from "../shared/live-control";
 import { Section } from "../shared/section";
 
@@ -142,18 +143,13 @@ const parseWTextToMicroW = parseTextScaled(1_000_000);
 const parseWTextToMilliW = parseTextScaled(1000);
 const parseMhzTextToMhz = parseTextScaled(1);
 
-export function nodeDeviceName(node: NodeRuntime): string {
-  const basic = (node.registration?.basic ?? null) as Record<string, any> | null;
-  return strField(basic, "hostname") || node.nodeId;
-}
-
 function buildCPUFrequencySeries(nodes: NodeRuntime[], history: HistoryMap): ChartBuildResult {
   const rowsByTs = new Map<bigint, Record<string, number | string>>();
   const lines: ChartLineDef[] = [];
   let maxY = 1;
 
   for (const node of nodes) {
-    const labelPrefix = nodeDeviceName(node);
+    const labelPrefix = nodeName(node).short;
     const packageIDs = cpuPackageIDsFromRegistration((node.registration ?? null) as Record<string, any> | null);
     for (const packageID of packageIDs) {
       ensureLine(lines, cpuLineKey(node.nodeId, packageID), `${labelPrefix} CPU ${packageID}`);
@@ -195,7 +191,7 @@ function buildCPUUncoreFrequencySeries(nodes: NodeRuntime[], history: HistoryMap
   let maxY = 1;
 
   for (const node of nodes) {
-    const labelPrefix = nodeDeviceName(node);
+    const labelPrefix = nodeName(node).short;
     const packageIDs = cpuPackageIDsFromRegistration((node.registration ?? null) as Record<string, any> | null);
     for (const packageID of packageIDs) {
       ensureLine(lines, cpuLineKey(node.nodeId, packageID), `${labelPrefix} CPU ${packageID}`);
@@ -230,7 +226,7 @@ function buildGPUFrequencySeries(nodes: NodeRuntime[], history: HistoryMap): Cha
   let maxY = 1;
 
   const populate = (node: NodeRuntime, vendor: GpuVendor, category: "gpu_fast" | "amdgpu_fast", baseSeq: number) => {
-    const labelPrefix = nodeDeviceName(node);
+    const labelPrefix = nodeName(node).short;
     const reg = (node.registration ?? null) as Record<string, any> | null;
     const gpuIndexes =
       vendor === "nvidia" ? gpuIndexesFromRegistration(reg) : amdgpuIndexesFromRegistration(reg);
@@ -273,7 +269,7 @@ function buildCPUPowerSeries(nodes: NodeRuntime[], history: HistoryMap): ChartBu
   let maxY = 1;
 
   for (const node of nodes) {
-    const labelPrefix = nodeDeviceName(node);
+    const labelPrefix = nodeName(node).short;
     const packageIDs = cpuPackageIDsFromRegistration((node.registration ?? null) as Record<string, any> | null);
     for (const packageID of packageIDs) {
       ensureLine(lines, cpuLineKey(node.nodeId, packageID), `${labelPrefix} CPU ${packageID}`);
@@ -317,7 +313,7 @@ function buildCPUDramPowerSeries(nodes: NodeRuntime[], history: HistoryMap): Cha
   let maxY = 1;
 
   for (const node of nodes) {
-    const labelPrefix = nodeDeviceName(node);
+    const labelPrefix = nodeName(node).short;
     const packageIDs = cpuPackageIDsFromRegistration((node.registration ?? null) as Record<string, any> | null);
     for (const packageID of packageIDs) {
       ensureLine(lines, cpuLineKey(node.nodeId, packageID), `${labelPrefix} CPU ${packageID}`);
@@ -361,7 +357,7 @@ function buildGPUPowerSeries(nodes: NodeRuntime[], history: HistoryMap): ChartBu
   let maxY = 1;
 
   const populate = (node: NodeRuntime, vendor: GpuVendor, category: "gpu_fast" | "amdgpu_fast", baseSeq: number) => {
-    const labelPrefix = nodeDeviceName(node);
+    const labelPrefix = nodeName(node).short;
     const reg = (node.registration ?? null) as Record<string, any> | null;
     const gpuIndexes =
       vendor === "nvidia" ? gpuIndexesFromRegistration(reg) : amdgpuIndexesFromRegistration(reg);
@@ -396,13 +392,6 @@ function buildGPUPowerSeries(nodes: NodeRuntime[], history: HistoryMap): ChartBu
   }
 
   return { data: toRows(rowsByTs), lines, maxY };
-}
-
-function compareNodes(a: NodeRuntime, b: NodeRuntime): number {
-  const an = nodeDeviceName(a);
-  const bn = nodeDeviceName(b);
-  if (an !== bn) return an.localeCompare(bn);
-  return a.nodeId.localeCompare(b.nodeId);
 }
 
 function latestTotalOfAllLines(series: ChartBuildResult): number | null {
@@ -501,7 +490,7 @@ export function collectCPUControlDevices(nodes: NodeRuntime[], history: HistoryM
   const devices: CpuControlDevice[] = [];
 
   for (const node of nodes) {
-    const labelPrefix = nodeDeviceName(node);
+    const labelPrefix = nodeName(node).short;
     const cpuMeta = moduleMeta((node.registration ?? null) as Record<string, any> | null, "cpu");
     const packageControls =
       ((cpuMeta?.packageControls ?? cpuMeta?.package_controls ?? []) as Array<Record<string, any>>)
@@ -669,7 +658,7 @@ export function collectGPUControlDevices(nodes: NodeRuntime[]): GpuControlDevice
     category: "gpu_fast" | "amdgpu_fast",
     baseSeq: number,
   ): number => {
-    const labelPrefix = nodeDeviceName(node);
+    const labelPrefix = nodeName(node).short;
     const meta = moduleMeta((node.registration ?? null) as Record<string, any> | null, moduleName);
     const staticList = ((meta?.static ?? []) as Array<Record<string, any>>)
       .slice()
@@ -1810,7 +1799,7 @@ const OverviewChart = memo(function OverviewChart({ chart, nodes, history }: Ove
 });
 
 export function PowerModuleView({ nodes, history, sendCommand }: PowerModuleViewProps) {
-  const sortedNodes = useMemo(() => nodes.slice().sort(compareNodes), [nodes]);
+  const sortedNodes = useMemo(() => nodes.slice().sort(compareNodeNames), [nodes]);
 
   const cpuControlDevices = useMemo(() => collectCPUControlDevices(sortedNodes, history), [sortedNodes, history]);
   const gpuControlDevices = useMemo(() => collectGPUControlDevices(sortedNodes), [sortedNodes]);

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 import type { NodeRuntime } from "../../types";
+import { nodeName } from "../../utils/node-name";
 
 type NodeSidebarProps = {
   wsConnected: boolean;
@@ -118,8 +119,7 @@ export const NodeSidebar = memo(function NodeSidebar({
             </button>
 
             {nodes.map((node) => {
-              const basic = basicInfo(node.registration);
-              const hostname = String(basic?.hostname ?? "") || node.nodeId;
+              const hostname = nodeName(node);
               const selected = node.nodeId === selectedNodeId;
 
               return (
@@ -127,8 +127,8 @@ export const NodeSidebar = memo(function NodeSidebar({
                   key={`mobile-collapsed-${node.nodeId}`}
                   type="button"
                   onClick={() => onSelectNode(node.nodeId)}
-                  aria-label={hostname}
-                  title={`${hostname} (${node.connected ? "online" : "stale"})`}
+                  aria-label={hostname.short}
+                  title={`${hostname.full} (${node.connected ? "online" : "stale"})`}
                   className={cn(
                     "flex h-9 w-9 shrink-0 items-center justify-center rounded-md border p-0 transition-colors",
                     selected
@@ -209,7 +209,7 @@ export const NodeSidebar = memo(function NodeSidebar({
 
             {nodes.map((node) => {
               const basic = basicInfo(node.registration);
-              const hostname = String(basic?.hostname ?? "") || node.nodeId;
+              const hostname = nodeName(node);
               const arch = String(basic?.arch ?? "") || "-";
               const sourceIP = node.sourceIP && node.sourceIP.trim() !== "" ? node.sourceIP : "-";
               const os = String(basic?.os ?? "") || "-";
@@ -221,8 +221,8 @@ export const NodeSidebar = memo(function NodeSidebar({
                   key={node.nodeId}
                   type="button"
                   onClick={() => onSelectNode(node.nodeId)}
-                  aria-label={hostname}
-                  title={`${hostname} (${node.connected ? "online" : "stale"})`}
+                  aria-label={hostname.short}
+                  title={`${hostname.full} (${node.connected ? "online" : "stale"})`}
                   className={cn(
                     collapsed
                       ? "mx-auto flex h-9 w-9 items-center justify-center rounded-md border p-0 text-left transition-colors"
@@ -247,7 +247,7 @@ export const NodeSidebar = memo(function NodeSidebar({
                     <>
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <div className="truncate text-sm font-semibold text-[var(--telemetry-text)]">{hostname}</div>
+                          <div className="truncate text-sm font-semibold text-[var(--telemetry-text)]">{hostname.short}</div>
                           <Badge variant="outline" className="h-5 px-1.5 font-mono text-[10px]">
                             {arch}
                           </Badge>

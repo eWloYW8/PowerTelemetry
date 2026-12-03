@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Server } from "lucide-react";
 
 import type { HistoryMap } from "../../state/metric-history";
+import { compareNodeNames, nodeName } from "../../utils/node-name";
 import type { NodeRuntime } from "../../types";
 import { formatNumber } from "../../utils/units";
 import {
@@ -14,7 +15,6 @@ import {
   GpuPowerCapControlItem,
   collectCPUControlDevices,
   collectGPUControlDevices,
-  nodeDeviceName,
   type CpuControlDevice,
   type GpuControlDevice,
   type SelectionOption,
@@ -36,13 +36,6 @@ const LIVE_COLOR = "var(--telemetry-accent)";
 
 function makeOption(id: string, label: string): SelectionOption {
   return { id, label, scopeKey: id };
-}
-
-function compareNodes(a: NodeRuntime, b: NodeRuntime): number {
-  const an = nodeDeviceName(a);
-  const bn = nodeDeviceName(b);
-  if (an !== bn) return an.localeCompare(bn);
-  return a.nodeId.localeCompare(b.nodeId);
 }
 
 function formatFreqKHz(khz: number): string {
@@ -111,7 +104,7 @@ function NodeCard({
   gpuDevices: GpuControlDevice[];
   sendCommand: NodesModuleViewProps["sendCommand"];
 }) {
-  const hostname = nodeDeviceName(node);
+  const hostname = nodeName(node);
   const basic = (node.registration?.basic ?? null) as Record<string, any> | null;
   const arch = String(basic?.arch ?? "");
   const os = String(basic?.os ?? "");
@@ -125,7 +118,7 @@ function NodeCard({
     <Section
       title={
         <span className="flex min-w-0 flex-1 items-baseline gap-3">
-          <span className="truncate">{hostname}</span>
+          <span className="truncate" title={hostname.full === node.nodeId ? hostname.full : `${hostname.full} · ${node.nodeId}`}>{hostname.short}</span>
           {totalPowerW !== null ? (
             <span
               className="ml-auto shrink-0 font-mono text-sm font-semibold"
@@ -137,7 +130,7 @@ function NodeCard({
           ) : null}
         </span>
       }
-      description={meta ? `${meta} · ${node.nodeId}` : node.nodeId}
+      description={meta}
       icon={<Server className="h-4 w-4" />}
       compact
       right={
@@ -269,7 +262,7 @@ function NodeCard({
 }
 
 export function NodesModuleView({ nodes, history, sendCommand }: NodesModuleViewProps) {
-  const sortedNodes = useMemo(() => nodes.slice().sort(compareNodes), [nodes]);
+  const sortedNodes = useMemo(() => nodes.slice().sort(compareNodeNames), [nodes]);
   const cpuDevices = useMemo(() => collectCPUControlDevices(sortedNodes, history), [sortedNodes, history]);
   const gpuDevices = useMemo(() => collectGPUControlDevices(sortedNodes), [sortedNodes]);
 
